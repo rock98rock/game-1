@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const cmd=i.tool_input?.command||'';if(process.platform!=='win32'&&/(npm run dev\\b|pnpm( run)? dev\\b|yarn dev\\b|bun run dev\\b|npx vite\\b)/.test(cmd)){console.error('[Hook] BLOCKED: Dev server must run in tmux for log access');console.error('[Hook] Use: tmux new-session -d -s voltik \\\"npm run dev\\\"');process.exit(2)}}catch{}console.log(d)})\""
+          }
+        ],
+        "description": "Block dev server outside tmux"
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const cmd=i.tool_input?.command||'';if(/git push/.test(cmd)){console.error('[Hook] Review changes before push')}}catch{}console.log(d)})\""
+          }
+        ],
+        "description": "Reminder before git push"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const f=i.tool_input?.file_path||'';if(/\\.(ts|tsx)$/.test(f)){const{execSync}=require('child_process');try{execSync('npx tsc --noEmit --pretty 2>&1',{cwd:process.env.PWD,timeout:15000});console.error('[Hook] TypeScript: OK')}catch(e){console.error('[Hook] TypeScript errors found:');console.error(e.stdout?.toString().slice(0,500)||'')}}}catch{}console.log(d)})\""
+          }
+        ],
+        "description": "TypeScript check after editing .ts files"
+      },
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const f=i.tool_input?.file_path||'';if(/\\.(ts|tsx)$/.test(f)){const fs=require('fs');const c=fs.readFileSync(f,'utf8');if(/console\\.log/.test(c)){console.error('[Hook] Warning: console.log found in '+f);console.error('[Hook] Remove before committing')}}}catch{}console.log(d)})\""
+          }
+        ],
+        "description": "Warn about console.log in game code"
+      }
+    ]
+  }
+}
