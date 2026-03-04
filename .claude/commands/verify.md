@@ -33,7 +33,18 @@ Focus on HIGH confidence issues only. Report using the code-reviewer output form
 Run the `perf-analyzer` agent on any files in `src/game/` or `src/core/` that were changed.
 Only flag issues that would cause frame drops on mobile.
 
-### 5. Bundle Size Check (optional, if build is set up)
+### 5. Dead Code / Refactor Check
+Run a quick dead-code scan on changed files using Grep (check for unused exports, duplicate logic).
+Focus on:
+- Exported functions/types with zero imports elsewhere
+- Near-duplicate utility functions that could be consolidated
+- Unused imports or variables that `tsc` doesn't catch (re-exports, side-effect-free)
+
+Skip this step during active feature development (first implementation pass).
+Only flag items in the SAFE tier (see `/refactor-clean` for tier definitions).
+Report count only — don't auto-fix. Say "Run `/refactor-clean` to address these."
+
+### 6. Bundle Size Check (optional, if build is set up)
 ```bash
 npm run build 2>/dev/null && ls -lh dist/assets/*.js 2>/dev/null || echo "Build not configured yet"
 ```
@@ -49,6 +60,7 @@ npm run build 2>/dev/null && ls -lh dist/assets/*.js 2>/dev/null || echo "Build 
 | Tests       | PASS/FAIL/SKIP | [details] |
 | Code Review | X issues | [summary] |
 | Performance | X issues | [summary] |
+| Dead Code   | X items | [summary, or SKIP if first pass] |
 | Bundle Size | XXX KB | [vs 500KB target] |
 
 ### Issues to Fix
@@ -59,3 +71,4 @@ npm run build 2>/dev/null && ls -lh dist/assets/*.js 2>/dev/null || echo "Build 
 
 If PASS: suggest `/playtest` or `/commit`.
 If NEEDS FIXES: list exactly what to fix, then say "Fix these, then run `/verify` again."
+If dead code found: suggest `/refactor-clean` as optional follow-up (not a blocker).

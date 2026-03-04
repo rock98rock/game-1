@@ -1,0 +1,88 @@
+import { Container, Text } from 'pixi.js'
+import type { IScreen } from '../core/screen-manager'
+import { COLORS } from '../ui/styles/colors'
+import {
+  HEADING_STYLE,
+  BODY_STYLE,
+  CAPTION_STYLE,
+} from '../ui/styles/typography'
+import { BorderedButton } from '../ui/components/bordered-button'
+
+export class HomeScreen implements IScreen {
+  readonly view = new Container()
+
+  private logo: Text
+  private tagline: Text
+  private playButton: BorderedButton
+  private tutorialButton: BorderedButton
+  private statsText: Text
+
+  private onPlay: (() => void) | null = null
+
+  constructor() {
+    this.logo = new Text({
+      text: '\u26A1 VOLTIK',
+      style: { ...HEADING_STYLE, fontSize: 48, fontWeight: '700' },
+    })
+    this.logo.anchor.set(0.5)
+
+    this.tagline = new Text({
+      text: 'Predict. Charge. Win.',
+      style: { ...BODY_STYLE, fontSize: 16, fill: COLORS.MUTED_GRAY },
+    })
+    this.tagline.anchor.set(0.5)
+
+    this.playButton = new BorderedButton({
+      text: 'PLAY vs BOT',
+      width: 240,
+      color: COLORS.WHITE,
+    })
+    this.playButton.on('pointerdown', () => this.onPlay?.())
+
+    this.tutorialButton = new BorderedButton({
+      text: 'TUTORIAL',
+      width: 240,
+      color: COLORS.MUTED_GRAY,
+      dimmed: true,
+    })
+
+    this.statsText = new Text({
+      text: 'Wins: 0  |  Games: 0',
+      style: CAPTION_STYLE,
+    })
+    this.statsText.anchor.set(0.5)
+
+    this.view.addChild(
+      this.logo,
+      this.tagline,
+      this.playButton,
+      this.tutorialButton,
+      this.statsText,
+    )
+  }
+
+  setOnPlay(callback: () => void): void {
+    this.onPlay = callback
+  }
+
+  resize(width: number, height: number): void {
+    const cx = width / 2
+
+    this.logo.position.set(cx, height * 0.25)
+    this.tagline.position.set(cx, height * 0.25 + 50)
+
+    this.playButton.position.set(cx - 120, height * 0.50)
+    this.tutorialButton.position.set(cx - 120, height * 0.50 + 64)
+
+    this.statsText.position.set(cx, height * 0.85)
+  }
+
+  update(_dt: number): void {
+    // No per-frame updates needed on home screen
+  }
+
+  destroy(): void {
+    this.playButton.removeAllListeners()
+    this.view.destroy({ children: true })
+  }
+}

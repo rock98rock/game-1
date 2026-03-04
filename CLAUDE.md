@@ -83,6 +83,33 @@ assets/
 | `/build` | Production build + bundle size check vs 500KB target |
 | `/simulate` | Run 10K bot-vs-bot matches to validate game balance |
 | `/commit` | Stage + conventional commit message |
+| `/build-fix` | Incrementally fix build/type errors with minimal changes |
+| `/test-coverage` | Analyze coverage gaps and generate missing tests |
+| `/refactor-clean` | Safely remove dead code with test verification |
+| `/learn` | Extract reusable patterns from current session |
+
+### Specialist Agents
+
+| Agent | Model | Use When |
+|-------|-------|----------|
+| `planner` | opus | Planning features, breaking down requirements |
+| `game-architect` | opus | System design, component structure, perf risks |
+| `code-reviewer` | sonnet | Game code review (HIGH confidence filtering) |
+| `perf-analyzer` | sonnet | Performance bottleneck analysis |
+| `tdd-guide` | sonnet | Enforcing test-first for game logic modules |
+| `build-error-resolver` | haiku | Fast build/type error resolution |
+| `security-reviewer` | sonnet | Dependency audit, secret scanning |
+| `refactor-cleaner` | sonnet | Dead code removal, cleanup |
+
+### Context Modes
+
+Switch focus with: `claude --system-prompt "$(cat .claude/contexts/<mode>.md)"`
+
+| Mode | Focus |
+|------|-------|
+| `dev` | Active implementation — code first, explain after |
+| `research` | Explore PixiJS docs, game patterns before building |
+| `review` | Code review with game-specific checklist |
 
 ### Typical Session
 ```

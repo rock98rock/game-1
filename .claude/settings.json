@@ -17,10 +17,20 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const cmd=i.tool_input?.command||'';if(/git push/.test(cmd)){console.error('[Hook] Review changes before push')}}catch{}console.log(d)})\""
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const cmd=i.tool_input?.command||'';if(process.platform!=='win32'&&!process.env.TMUX&&/(npm (install|test)|npx vitest|npm run build|npm run typecheck)/.test(cmd)){console.error('[Hook] Consider running in tmux for session persistence');console.error('[Hook] tmux new -s voltik  |  tmux attach -t voltik')}}catch{}console.log(d)})\""
           }
         ],
-        "description": "Reminder before git push"
+        "description": "Reminder to use tmux for long-running commands"
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const i=JSON.parse(d);const cmd=i.tool_input?.command||'';if(/git push/.test(cmd)){console.error('[Hook] Review changes before push — run /verify first')}}catch{}console.log(d)})\""
+          }
+        ],
+        "description": "Reminder before git push to verify first"
       }
     ],
     "PostToolUse": [
@@ -43,6 +53,18 @@
           }
         ],
         "description": "Warn about console.log in game code"
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const{execSync}=require('child_process');try{const out=execSync('git diff --name-only HEAD 2>/dev/null',{cwd:process.env.PWD,timeout:5000}).toString();const tsFiles=out.split('\\n').filter(f=>/\\.(ts|tsx)$/.test(f));if(tsFiles.length>0){const fs=require('fs');let found=[];tsFiles.forEach(f=>{try{const c=fs.readFileSync(f,'utf8');if(/console\\.log/.test(c))found.push(f)}catch{}});if(found.length>0){console.error('[Hook] console.log found in modified files: '+found.join(', '))}}}catch{}\""
+          }
+        ],
+        "description": "Check for console.log in modified files after each response"
       }
     ]
   }
