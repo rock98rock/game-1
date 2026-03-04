@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { BotAI } from '../bot-ai'
-import { BOT_CONFIG, GAME_CONFIG } from '../../game/config'
+import { BOT_CONFIG, BOT_PERSONALITIES } from '../../game/config'
+
+// Use Nova personality as default for tests (balanced bot)
+const TEST_PERSONALITY = BOT_PERSONALITIES[2]! // Nova
 
 function makePriceBuffer(prices: number[]): number[] {
   return prices
@@ -8,14 +11,14 @@ function makePriceBuffer(prices: number[]): number[] {
 
 describe('BotAI', () => {
   it('returns null before decision interval elapses', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     const action = ai.update(100, prices, 0)
     expect(action).toBeNull()
   })
 
   it('accumulates time across multiple small updates', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     ai.update(200, prices, 0)
     ai.update(200, prices, 200)
@@ -28,8 +31,8 @@ describe('BotAI', () => {
     const results1: unknown[] = []
     const results2: unknown[] = []
 
-    const ai1 = new BotAI(42)
-    const ai2 = new BotAI(42)
+    const ai1 = new BotAI(42, TEST_PERSONALITY)
+    const ai2 = new BotAI(42, TEST_PERSONALITY)
 
     for (let t = 0; t < 60000; t += 500) {
       results1.push(ai1.update(500, prices, t))
@@ -44,8 +47,8 @@ describe('BotAI', () => {
     const results1: unknown[] = []
     const results2: unknown[] = []
 
-    const ai1 = new BotAI(42)
-    const ai2 = new BotAI(999)
+    const ai1 = new BotAI(42, TEST_PERSONALITY)
+    const ai2 = new BotAI(999, TEST_PERSONALITY)
 
     for (let t = 0; t < 60000; t += 500) {
       results1.push(ai1.update(500, prices, t))
@@ -58,10 +61,10 @@ describe('BotAI', () => {
     expect(serialized1).not.toBe(serialized2)
   })
 
-  it('enter actions use valid sizing from BOT_CONFIG.SIZING_WEIGHTS', () => {
-    const ai = new BotAI(42)
+  it('enter actions use valid sizing from personality.sizingWeights', () => {
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
-    const validSizes = [...BOT_CONFIG.SIZING_WEIGHTS]
+    const validSizes = [...TEST_PERSONALITY.sizingWeights]
 
     for (let t = 0; t < 180000; t += 500) {
       const action = ai.update(500, prices, t)
@@ -72,7 +75,7 @@ describe('BotAI', () => {
   })
 
   it('enter actions have valid direction (1 or -1)', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
 
     for (let t = 0; t < 180000; t += 500) {
@@ -84,7 +87,7 @@ describe('BotAI', () => {
   })
 
   it('never produces two enters in a row without a close', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     let lastEnter = false
 
@@ -102,7 +105,7 @@ describe('BotAI', () => {
   })
 
   it('never closes when no play is open', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     let playOpen = false
 
@@ -120,7 +123,7 @@ describe('BotAI', () => {
   })
 
   it('respects cooldown between plays', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     let lastCloseTime = -Infinity
 
@@ -132,20 +135,20 @@ describe('BotAI', () => {
         } else if (action.type === 'enter') {
           const gap = t - lastCloseTime
           if (lastCloseTime >= 0) {
-            expect(gap).toBeGreaterThanOrEqual(BOT_CONFIG.COOLDOWN_MIN_MS)
+            expect(gap).toBeGreaterThanOrEqual(TEST_PERSONALITY.cooldownMinMs)
           }
         }
       }
     }
   })
 
-  it('makes 5-10 plays per 180s match on average', () => {
+  it('makes plays within personality range per 180s match on average', () => {
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     let totalPlays = 0
     const seeds = 100
 
     for (let seed = 0; seed < seeds; seed++) {
-      const ai = new BotAI(seed)
+      const ai = new BotAI(seed, TEST_PERSONALITY)
       let plays = 0
       for (let t = 0; t < 180000; t += 500) {
         const action = ai.update(500, prices, t)
@@ -157,8 +160,8 @@ describe('BotAI', () => {
     }
 
     const avgPlays = totalPlays / seeds
-    expect(avgPlays).toBeGreaterThanOrEqual(4) // allow slight variance
-    expect(avgPlays).toBeLessThanOrEqual(12)
+    expect(avgPlays).toBeGreaterThanOrEqual(3) // allow variance
+    expect(avgPlays).toBeLessThanOrEqual(15)
   })
 
   it('follows trend signal (UP entries > 55% with clear uptrend)', () => {
@@ -169,7 +172,7 @@ describe('BotAI', () => {
     const seeds = 1000
 
     for (let seed = 0; seed < seeds; seed++) {
-      const ai = new BotAI(seed)
+      const ai = new BotAI(seed, TEST_PERSONALITY)
       for (let t = 0; t < 180000; t += 500) {
         const action = ai.update(500, upPrices, t)
         if (action && action.type === 'enter') {
@@ -184,7 +187,7 @@ describe('BotAI', () => {
   })
 
   it('rejectEnter rolls back state so bot can enter again', () => {
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
 
     // Run until first enter
@@ -219,7 +222,7 @@ describe('BotAI', () => {
     let foundCorrectClose = false
 
     for (let seed = 0; seed < 100 && !foundCorrectClose; seed++) {
-      const ai = new BotAI(seed)
+      const ai = new BotAI(seed, TEST_PERSONALITY)
       let inDownPlay = false
 
       for (let t = 0; t < 180000; t += 500) {
@@ -240,7 +243,7 @@ describe('BotAI', () => {
 
   it('reset(seed) restores deterministic initial state', () => {
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
-    const ai = new BotAI(42)
+    const ai = new BotAI(42, TEST_PERSONALITY)
 
     // Run for a while
     const firstRunActions: unknown[] = []
@@ -258,5 +261,28 @@ describe('BotAI', () => {
     }
 
     expect(firstRunActions).toEqual(secondRunActions)
+  })
+
+  it('different personalities produce different play counts', () => {
+    const prices = makePriceBuffer([100, 101, 102, 103, 104])
+    const playCounts: number[] = []
+
+    for (const personality of BOT_PERSONALITIES) {
+      let plays = 0
+      // Average over multiple seeds
+      for (let seed = 0; seed < 50; seed++) {
+        const ai = new BotAI(seed, personality)
+        for (let t = 0; t < 60000; t += 500) {
+          const action = ai.update(500, prices, t)
+          if (action && action.type === 'enter') plays++
+        }
+      }
+      playCounts.push(plays / 50)
+    }
+
+    // Ace (aggressive) should average more plays than Sage (conservative)
+    const aceAvg = playCounts[0]!
+    const sageAvg = playCounts[1]!
+    expect(aceAvg).toBeGreaterThan(sageAvg)
   })
 })

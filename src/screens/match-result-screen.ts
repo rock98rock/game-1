@@ -1,40 +1,37 @@
 import { Container, Graphics, Text } from 'pixi.js'
 import gsap from 'gsap'
 import type { IScreen } from '../core/screen-manager'
-import type { MatchResult, MatchStats } from '../game/types'
+import type { MatchResult, MatchStats, ParticipantResult } from '../game/types'
 import { COLORS } from '../ui/styles/colors'
 import {
   HEADING_STYLE,
   SUBHEADING_STYLE,
-  BODY_STYLE,
   MONO_STYLE,
   CAPTION_STYLE,
 } from '../ui/styles/typography'
 import { BorderedButton } from '../ui/components/bordered-button'
 import { formatCoins, formatPercent } from '../utils/formatters'
 
-const BAR_HEIGHT = 32
-const BAR_MAX_WIDTH = 220
-const BAR_GAP = 12
-const BAR_BORDER_RADIUS = 6
+const BAR_HEIGHT = 24
+const BAR_MAX_WIDTH = 180
+const BAR_GAP = 8
+const BAR_BORDER_RADIUS = 4
 
 export class MatchResultScreen implements IScreen {
   readonly view = new Container()
 
   private timeline: gsap.core.Timeline | null = null
   private _timelineStarted = false
+  private _playAgainPulse: gsap.core.Tween | null = null
 
   // UI elements
   private timesUpText: Text
-  private playerBarBg = new Graphics()
-  private playerBarFill = new Graphics()
-  private botBarBg = new Graphics()
-  private botBarFill = new Graphics()
-  private playerBarLabel: Text
-  private botBarLabel: Text
-  private playerBankrollText: Text
-  private botBankrollText: Text
-  private winnerText: Text
+  private rankText: Text
+  private barsContainer = new Container()
+  private barBgs: Graphics[] = []
+  private barFills: Graphics[] = []
+  private barLabels: Text[] = []
+  private barValues: Text[] = []
   private statsContainer = new Container()
   private badgeText: Text
   private playAgainButton: BorderedButton
@@ -56,53 +53,57 @@ export class MatchResultScreen implements IScreen {
     this.timesUpText.anchor.set(0.5)
     this.timesUpText.alpha = 0
 
-    // Bar labels
-    this.playerBarLabel = new Text({
-      text: 'YOU',
-      style: { ...SUBHEADING_STYLE, fontSize: 14 },
+    // Player rank
+    const rankLabel = this.getRankLabel(result.playerRank)
+    const rankColor = result.playerRank === 1 ? COLORS.POSITIVE_GREEN :
+      result.playerRank <= 2 ? COLORS.WHITE : COLORS.NEGATIVE_RED
+    this.rankText = new Text({
+      text: rankLabel,
+      style: { ...HEADING_STYLE, fontSize: 36, fill: rankColor },
     })
-    this.botBarLabel = new Text({
-      text: 'BOT',
-      style: { ...SUBHEADING_STYLE, fontSize: 14 },
-    })
+    this.rankText.anchor.set(0.5)
+    this.rankText.alpha = 0
+    this.rankText.scale.set(0)
 
-    // Bankroll values (revealed with bars)
-    this.playerBankrollText = new Text({
-      text: formatCoins(result.playerBankroll),
-      style: { ...MONO_STYLE, fontSize: 16 },
-    })
-    this.playerBankrollText.anchor.set(1, 0.5)
+    // Build 4 participant bars
+    for (let i = 0; i < result.participants.length; i++) {
+      const p = result.participants[i]!
 
-    this.botBankrollText = new Text({
-      text: formatCoins(result.botBankroll),
-      style: { ...MONO_STYLE, fontSize: 16 },
-    })
-    this.botBankrollText.anchor.set(1, 0.5)
+      const bg = new Graphics()
+      const fill = new Graphics()
 
-    // Winner text
-    const winnerLabel =
-      result.winner === 'player' ? 'YOU WIN!' :
-      result.winner === 'bot' ? 'YOU LOSE' : 'TIE GAME'
-    const winnerColor =
-      result.winner === 'player' ? COLORS.POSITIVE_GREEN :
-      result.winner === 'bot' ? COLORS.NEGATIVE_RED : COLORS.WHITE
+      const label = new Text({
+        text: p.isPlayer ? 'YOU' : p.name.toUpperCase(),
+        style: { ...SUBHEADING_STYLE, fontSize: 12, fill: p.isPlayer ? COLORS.POSITIVE_GREEN : COLORS.WHITE },
+      })
+      label.anchor.set(1, 0.5)
 
-    this.winnerText = new Text({
-      text: winnerLabel,
-      style: { ...HEADING_STYLE, fontSize: 36, fill: winnerColor },
-    })
-    this.winnerText.anchor.set(0.5)
-    this.winnerText.alpha = 0
-    this.winnerText.scale.set(0)
+      const value = new Text({
+        text: formatCoins(p.bankroll),
+        style: { ...MONO_STYLE, fontSize: 14 },
+      })
+      value.anchor.set(1, 0.5)
 
-    // Stats
-    this.buildStatsTable(result.playerStats, result.botStats)
+      this.barBgs.push(bg)
+      this.barFills.push(fill)
+      this.barLabels.push(label)
+      this.barValues.push(value)
+
+      this.barsContainer.addChild(bg, fill, label, value)
+    }
+
+    // Stats — player only
+    const playerParticipant = result.participants.find(p => p.isPlayer)
+    if (playerParticipant) {
+      this.buildStatsTable(playerParticipant.stats)
+    }
     this.statsContainer.alpha = 0
 
     // Badge
+    const playerStats = playerParticipant?.stats
     this.badgeText = new Text({
-      text: `Your Style: ${result.playerStats.badge}`,
-      style: { ...SUBHEADING_STYLE, fontSize: 16, fill: this.badgeColor(result.playerStats.badge) },
+      text: playerStats ? `Your Style: ${playerStats.badge}` : '',
+      style: { ...SUBHEADING_STYLE, fontSize: 16, fill: playerStats ? this.badgeColor(playerStats.badge) : COLORS.WHITE },
     })
     this.badgeText.anchor.set(0.5)
     this.badgeText.alpha = 0
@@ -124,26 +125,15 @@ export class MatchResultScreen implements IScreen {
     this.homeButton.on('pointerdown', onHome)
     this.homeButton.alpha = 0
 
-    // Bar containers
-    const barsContainer = new Container()
-    barsContainer.addChild(
-      this.playerBarBg, this.playerBarFill,
-      this.botBarBg, this.botBarFill,
-      this.playerBarLabel, this.botBarLabel,
-      this.playerBankrollText, this.botBankrollText,
-    )
-
     this.view.addChild(
       this.timesUpText,
-      barsContainer,
-      this.winnerText,
+      this.barsContainer,
+      this.rankText,
       this.statsContainer,
       this.badgeText,
       this.playAgainButton,
       this.homeButton,
     )
-
-    // Timeline deferred to resize() — positions must be set before animation starts
   }
 
   resize(width: number, height: number): void {
@@ -153,37 +143,29 @@ export class MatchResultScreen implements IScreen {
 
     this.timesUpText.position.set(cx, height * 0.08)
 
-    // Bars section — centered, using local coords + position
+    // Bars section
     const barsX = cx - BAR_MAX_WIDTH / 2
-    const barsY = height * 0.16
+    const barsStartY = height * 0.15
 
-    this.playerBarLabel.position.set(barsX - 40, barsY + BAR_HEIGHT / 2)
-    this.playerBarLabel.anchor.set(1, 0.5)
+    for (let i = 0; i < this.result.participants.length; i++) {
+      const barY = barsStartY + i * (BAR_HEIGHT + BAR_GAP)
 
-    this.playerBarBg.position.set(barsX, barsY)
-    this.drawBarBg(this.playerBarBg)
-    this.playerBarFill.position.set(barsX, barsY)
-    this.playerBankrollText.position.set(barsX + BAR_MAX_WIDTH + 80, barsY + BAR_HEIGHT / 2)
+      this.barLabels[i]!.position.set(barsX - 8, barY + BAR_HEIGHT / 2)
 
-    const botBarY = barsY + BAR_HEIGHT + BAR_GAP
-    this.botBarLabel.position.set(barsX - 40, botBarY + BAR_HEIGHT / 2)
-    this.botBarLabel.anchor.set(1, 0.5)
+      this.barBgs[i]!.position.set(barsX, barY)
+      this.drawBarBg(this.barBgs[i]!)
 
-    this.botBarBg.position.set(barsX, botBarY)
-    this.drawBarBg(this.botBarBg)
-    this.botBarFill.position.set(barsX, botBarY)
-    this.botBankrollText.position.set(barsX + BAR_MAX_WIDTH + 80, botBarY + BAR_HEIGHT / 2)
+      this.barFills[i]!.position.set(barsX, barY)
 
-    this.winnerText.position.set(cx, height * 0.36)
+      this.barValues[i]!.position.set(barsX + BAR_MAX_WIDTH + 70, barY + BAR_HEIGHT / 2)
+    }
 
-    this.statsContainer.position.set(cx - 130, height * 0.44)
-
-    this.badgeText.position.set(cx, height * 0.72)
-
+    this.rankText.position.set(cx, height * 0.40)
+    this.statsContainer.position.set(cx - 100, height * 0.48)
+    this.badgeText.position.set(cx, height * 0.74)
     this.playAgainButton.position.set(cx - 100, height * 0.80)
     this.homeButton.position.set(cx - 100, height * 0.80 + 60)
 
-    // Start timeline after first layout — positions must be set before animation
     if (!this._timelineStarted) {
       this._timelineStarted = true
       this.timeline = this.buildTimeline()
@@ -196,6 +178,7 @@ export class MatchResultScreen implements IScreen {
 
   destroy(): void {
     this.timeline?.kill()
+    this._playAgainPulse?.kill()
     this.playAgainButton.removeAllListeners()
     this.homeButton.removeAllListeners()
     this.view.destroy({ children: true })
@@ -204,44 +187,38 @@ export class MatchResultScreen implements IScreen {
   // --- Private ---
 
   private buildTimeline(): gsap.core.Timeline {
-    const maxBankroll = Math.max(this.result.playerBankroll, this.result.botBankroll, 1)
-    const playerWidth = (this.result.playerBankroll / maxBankroll) * BAR_MAX_WIDTH
-    const botWidth = (this.result.botBankroll / maxBankroll) * BAR_MAX_WIDTH
-
-    const playerColor = this.result.winner === 'player' ? COLORS.POSITIVE_GREEN :
-      this.result.winner === 'tie' ? COLORS.WHITE : COLORS.NEGATIVE_RED
-    const botColor = this.result.winner === 'bot' ? COLORS.POSITIVE_GREEN :
-      this.result.winner === 'tie' ? COLORS.WHITE : COLORS.NEGATIVE_RED
+    const participants = this.result.participants
+    const maxBankroll = Math.max(...participants.map(p => p.bankroll), 1)
 
     const tl = gsap.timeline()
 
     // 1. "TIME'S UP" fade in
     tl.to(this.timesUpText, { alpha: 1, duration: 0.4 })
 
-    // 2. Bankroll bars race fill
-    const barState = { playerW: 0, botW: 0 }
-    tl.to(barState, {
-      playerW: playerWidth,
-      botW: botWidth,
-      duration: 1.5,
-      ease: 'power2.out',
-      onUpdate: () => {
-        this.drawBarFill(this.playerBarFill, barState.playerW, playerColor)
-        this.drawBarFill(this.botBarFill, barState.botW, botColor)
-      },
-    })
+    // 2. Bankroll bars race fill (all 4) — one proxy per bar
+    for (let i = 0; i < participants.length; i++) {
+      const idx = i
+      const targetW = (participants[i]!.bankroll / maxBankroll) * BAR_MAX_WIDTH
+      const color = participants[i]!.color
+      const proxy = { w: 0 }
+
+      tl.to(proxy, {
+        w: targetW,
+        duration: 1.5,
+        ease: 'power2.out',
+        onUpdate: () => {
+          this.drawBarFill(this.barFills[idx]!, proxy.w, color)
+        },
+      }, i === 0 ? '>' : '<') // first bar starts after TIME'S UP, rest run in parallel
+    }
 
     // 3. Suspenseful pause
     tl.to({}, { duration: 0.6 })
 
-    // 4. Winner text scale bounce
-    tl.to(this.winnerText, {
-      alpha: 1,
-      duration: 0.01,
-    })
-    tl.fromTo(this.winnerText.scale, { x: 0, y: 0 }, {
-      x: 1,
-      y: 1,
+    // 4. Rank text scale bounce
+    tl.to(this.rankText, { alpha: 1, duration: 0.01 })
+    tl.fromTo(this.rankText.scale, { x: 0, y: 0 }, {
+      x: 1, y: 1,
       duration: 0.5,
       ease: 'back.out(1.7)',
     }, '<')
@@ -252,8 +229,20 @@ export class MatchResultScreen implements IScreen {
     // 6. Badge fade in
     tl.to(this.badgeText, { alpha: 1, duration: 0.3 })
 
-    // 7. Buttons fade in
-    tl.to(this.playAgainButton, { alpha: 1, duration: 0.3 })
+    // 7. Buttons fade in + Play Again pulse
+    tl.to(this.playAgainButton, {
+      alpha: 1,
+      duration: 0.3,
+      onComplete: () => {
+        this._playAgainPulse = gsap.to(this.playAgainButton.scale, {
+          x: 1.05, y: 1.05,
+          duration: 0.8,
+          yoyo: true,
+          repeat: -1,
+          ease: 'sine.inOut',
+        })
+      },
+    })
     tl.to(this.homeButton, { alpha: 1, duration: 0.3 }, '<0.1')
 
     return tl
@@ -274,18 +263,18 @@ export class MatchResultScreen implements IScreen {
     g.fill({ color, alpha: 0.8 })
   }
 
-  private buildStatsTable(player: MatchStats, bot: MatchStats): void {
+  private buildStatsTable(player: MatchStats): void {
     const rows = [
-      ['', 'YOU', 'BOT'],
-      ['Plays', String(player.plays), String(bot.plays)],
-      ['Win %', formatPercent(player.winRate), formatPercent(bot.winRate)],
-      ['Avg Size', formatPercent(player.avgSizePercent), formatPercent(bot.avgSizePercent)],
-      ['Best Win', player.bestWin > 0 ? `+${formatCoins(player.bestWin)}` : '-', bot.bestWin > 0 ? `+${formatCoins(bot.bestWin)}` : '-'],
-      ['Worst Loss', player.worstLoss < 0 ? formatCoins(player.worstLoss) : '-', bot.worstLoss < 0 ? formatCoins(bot.worstLoss) : '-'],
-      ['Avg Hold', this.formatHoldTime(player.avgHoldMs), this.formatHoldTime(bot.avgHoldMs)],
+      ['', 'YOU'],
+      ['Plays', String(player.plays)],
+      ['Win %', formatPercent(player.winRate)],
+      ['Avg Size', formatPercent(player.avgSizePercent)],
+      ['Best Win', player.bestWin > 0 ? `+${formatCoins(player.bestWin)}` : '-'],
+      ['Worst Loss', player.worstLoss < 0 ? formatCoins(player.worstLoss) : '-'],
+      ['Avg Hold', this.formatHoldTime(player.avgHoldMs)],
     ]
 
-    const colWidths = [80, 80, 80]
+    const colWidths = [80, 80]
     const rowHeight = 22
 
     for (let r = 0; r < rows.length; r++) {
@@ -299,7 +288,7 @@ export class MatchResultScreen implements IScreen {
         })
         if (c > 0) text.anchor.set(1, 0)
         text.position.set(
-          c === 0 ? 0 : colWidths[0]! + (c === 1 ? colWidths[1]! : colWidths[1]! + colWidths[2]!),
+          c === 0 ? 0 : colWidths[0]! + colWidths[1]!,
           r * rowHeight,
         )
         this.statsContainer.addChild(text)
@@ -311,6 +300,12 @@ export class MatchResultScreen implements IScreen {
     if (ms === 0) return '-'
     const secs = ms / 1000
     return `${secs.toFixed(1)}s`
+  }
+
+  private getRankLabel(rank: number): string {
+    const suffix = rank === 1 ? 'st' : rank === 2 ? 'nd' : rank === 3 ? 'rd' : 'th'
+    if (rank === 1) return 'YOU WIN!'
+    return `YOU PLACED ${rank}${suffix}`
   }
 
   private badgeColor(badge: string): number {

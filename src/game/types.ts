@@ -32,9 +32,15 @@ export interface ChargeState {
   readonly absoluteSize: number
 }
 
-export type BotAction =
+/** Internal BotAI decision — no PlayResult yet */
+export type BotAIAction =
   | { type: 'enter'; direction: Direction; sizePercent: number }
   | { type: 'close' }
+
+/** Enriched action returned by BotPlayer — close includes PlayResult */
+export type BotAction =
+  | { type: 'enter'; direction: Direction; sizePercent: number }
+  | { type: 'close'; result: PlayResult }
 
 export type StyleBadge = 'Shark' | 'Grinder' | 'Degen' | 'Turtle'
 
@@ -49,11 +55,16 @@ export interface MatchStats {
   readonly badge: StyleBadge
 }
 
+export interface ParticipantResult {
+  readonly name: string
+  readonly color: number
+  readonly bankroll: number
+  readonly stats: MatchStats
+  readonly isPlayer: boolean
+}
+
 export interface MatchResult {
-  readonly playerBankroll: number
-  readonly botBankroll: number
-  readonly playerStats: MatchStats
-  readonly botStats: MatchStats
-  readonly winner: 'player' | 'bot' | 'tie'
+  readonly participants: readonly ParticipantResult[]
+  readonly playerRank: number
   readonly durationMs: number
 }

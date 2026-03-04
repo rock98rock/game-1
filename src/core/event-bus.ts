@@ -6,8 +6,9 @@ export interface GameEvents {
   'play:enter': OpenPlay
   'play:close': PlayResult
   'chart:tick': PricePoint
-  'bot:enter': { direction: Direction; sizePercent: number }
-  'bot:close': undefined
+  'bot:enter': { botName: string; direction: Direction; sizePercent: number }
+  'bot:close': { botName: string }
+  'bot:close:result': { botName: string; pnl: number; sizePercent: number }
   'match:end': MatchResult
 }
 

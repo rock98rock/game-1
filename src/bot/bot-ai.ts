@@ -1,4 +1,5 @@
-import type { BotAction, Direction } from '../game/types'
+import type { BotAIAction, Direction } from '../game/types'
+import type { BotPersonality } from '../game/config'
 import { BOT_CONFIG } from '../game/config'
 import { createRNG } from '../utils/rng'
 
@@ -6,6 +7,7 @@ type BotInternalState = 'IDLE' | 'PLAY_OPEN'
 
 export class BotAI {
   private rng: () => number
+  private personality: BotPersonality
   private state: BotInternalState = 'IDLE'
   private accumulatedMs = 0
   private cooldownRemaining = 0
@@ -18,13 +20,14 @@ export class BotAI {
   private takeProfitThreshold = 0
   private cutLossThreshold = 0
 
-  constructor(seed: number) {
+  constructor(seed: number, personality: BotPersonality) {
     this.rng = createRNG(seed)
+    this.personality = personality
     this.maxPlays = this.pickMaxPlays()
     this.cooldownRemaining = this.pickCooldown()
   }
 
-  update(dtMs: number, priceBuffer: number[], _matchTimeMs: number): BotAction | null {
+  update(dtMs: number, priceBuffer: number[], _matchTimeMs: number): BotAIAction | null {
     this.accumulatedMs += dtMs
 
     if (this.accumulatedMs < BOT_CONFIG.DECISION_INTERVAL_MS) {
@@ -62,7 +65,7 @@ export class BotAI {
     this.cutLossThreshold = 0
   }
 
-  private evaluateIdle(priceBuffer: number[]): BotAction | null {
+  private evaluateIdle(priceBuffer: number[]): BotAIAction | null {
     if (this.playCount >= this.maxPlays) {
       return null
     }
@@ -83,22 +86,21 @@ export class BotAI {
     this.entryPrice = priceBuffer[priceBuffer.length - 1]!
     this.entryDirection = direction
     this.holdTimeMs = 0
-    this.maxHoldMs = this.pickInRange(BOT_CONFIG.HOLD_MIN_MS, BOT_CONFIG.HOLD_MAX_MS)
+    this.maxHoldMs = this.pickInRange(this.personality.holdMinMs, this.personality.holdMaxMs)
     this.takeProfitThreshold = this.pickInRange(
-      BOT_CONFIG.TAKE_PROFIT_MIN,
-      BOT_CONFIG.TAKE_PROFIT_MAX,
+      this.personality.takeProfitMin,
+      this.personality.takeProfitMax,
     )
     this.cutLossThreshold = this.pickInRange(
-      BOT_CONFIG.CUT_LOSS_MIN,
-      BOT_CONFIG.CUT_LOSS_MAX,
+      this.personality.cutLossMin,
+      this.personality.cutLossMax,
     )
     this.playCount++
 
     return { type: 'enter', direction, sizePercent }
   }
 
-  private evaluateOpenPlay(priceBuffer: number[]): BotAction | null {
-    // Close on max hold time (variable 5-30s)
+  private evaluateOpenPlay(priceBuffer: number[]): BotAIAction | null {
     if (this.holdTimeMs >= this.maxHoldMs) {
       this.state = 'IDLE'
       this.cooldownRemaining = this.pickCooldown()
@@ -111,7 +113,6 @@ export class BotAI {
 
     const currentPrice = priceBuffer[priceBuffer.length - 1]!
     const priceDelta = (currentPrice - this.entryPrice) / this.entryPrice
-    // Direction-aware: positive directedChange = in profit
     const directedChange = this.entryDirection * priceDelta
 
     if (directedChange >= this.takeProfitThreshold) {
@@ -132,7 +133,7 @@ export class BotAI {
     const trendSignal = this.analyzeTrend(priceBuffer)
 
     if (Math.abs(trendSignal) > BOT_CONFIG.TREND_THRESHOLD) {
-      const followTrend = this.rng() < 0.7
+      const followTrend = this.rng() < this.personality.trendFollowRate
       if (followTrend) {
         return trendSignal > 0 ? 1 : -1
       }
@@ -153,17 +154,17 @@ export class BotAI {
   }
 
   private pickSize(): number {
-    const sizes = BOT_CONFIG.SIZING_WEIGHTS
+    const sizes = this.personality.sizingWeights
     const index = Math.floor(this.rng() * sizes.length)
     return sizes[index]!
   }
 
   private pickCooldown(): number {
-    return this.pickInRange(BOT_CONFIG.COOLDOWN_MIN_MS, BOT_CONFIG.COOLDOWN_MAX_MS)
+    return this.pickInRange(this.personality.cooldownMinMs, this.personality.cooldownMaxMs)
   }
 
   private pickMaxPlays(): number {
-    return BOT_CONFIG.MIN_PLAYS + Math.floor(this.rng() * (BOT_CONFIG.MAX_PLAYS - BOT_CONFIG.MIN_PLAYS + 1))
+    return this.personality.minPlays + Math.floor(this.rng() * (this.personality.maxPlays - this.personality.minPlays + 1))
   }
 
   private pickInRange(min: number, max: number): number {

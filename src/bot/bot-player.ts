@@ -1,4 +1,5 @@
 import type { BotAction, PlayResult, MatchStats } from '../game/types'
+import type { BotPersonality } from '../game/config'
 import { GAME_CONFIG } from '../game/config'
 import { PlayManager } from '../game/play-manager'
 import { calculateMatchStats } from '../game/style-badge'
@@ -7,10 +8,20 @@ import { BotAI } from './bot-ai'
 export class BotPlayer {
   private ai: BotAI
   private pm: PlayManager
+  private personality: BotPersonality
 
-  constructor(seed: number) {
-    this.ai = new BotAI(seed)
+  constructor(seed: number, personality: BotPersonality) {
+    this.personality = personality
+    this.ai = new BotAI(seed, personality)
     this.pm = new PlayManager()
+  }
+
+  getName(): string {
+    return this.personality.name
+  }
+
+  getColor(): number {
+    return this.personality.color
   }
 
   update(dtMs: number, priceBuffer: number[], matchTimeMs: number): BotAction | null {
@@ -30,8 +41,10 @@ export class BotPlayer {
       }
       return action
     } else if (action.type === 'close' && this.pm.hasOpenPlay()) {
-      this.pm.closePlay(currentPrice, matchTimeMs)
-      return action
+      const result = this.pm.closePlay(currentPrice, matchTimeMs)
+      if (result) {
+        return { type: 'close', result }
+      }
     }
 
     return null

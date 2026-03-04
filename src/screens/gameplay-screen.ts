@@ -1,7 +1,8 @@
 import { Container } from 'pixi.js'
+import gsap from 'gsap'
 import type { IScreen } from '../core/screen-manager'
-import type { BotAction, Direction, MatchResult } from '../game/types'
-import { GAME_CONFIG } from '../game/config'
+import type { BotAction, Direction, MatchResult, ParticipantResult, PlayResult } from '../game/types'
+import { GAME_CONFIG, BOT_PERSONALITIES, PLAYER_COLOR } from '../game/config'
 import { ChartGenerator } from '../game/chart-generator'
 import { PlayManager } from '../game/play-manager'
 import { PlayStateMachine } from '../core/play-state-machine'
@@ -15,9 +16,11 @@ import { ChargeBar } from '../ui/charge-bar'
 import { ActivePlayHud } from '../ui/active-play-hud'
 import { EntryMarker } from '../ui/entry-marker'
 import { Hud } from '../ui/hud'
+import { soundManager } from '../audio/sound-manager'
+import { CoinBurst } from '../ui/coin-burst'
 
 /** Layout proportions */
-const HUD_TOTAL_HEIGHT = 72 // top HUD + bot status
+const HUD_TOTAL_HEIGHT = 100 // timer + 4-row leaderboard
 const TOUCH_ZONE_HEIGHT = 160
 const CHARGE_BAR_HEIGHT = 44
 const CHART_PADDING_BOTTOM = 8
@@ -28,7 +31,7 @@ export class GameplayScreen implements IScreen {
   private chartGen: ChartGenerator
   private playManager: PlayManager
   private stateMachine: PlayStateMachine
-  private botPlayer: BotPlayer
+  private bots: BotPlayer[]
 
   private chartRenderer: ChartRenderer
   private touchZones: TouchZones
@@ -57,18 +60,57 @@ export class GameplayScreen implements IScreen {
   // Preallocated price buffer for bot — reused each frame
   private _botPriceBuffer: number[] = []
 
-  constructor(seed?: number) {
+  // Preallocated leaderboard entries — mutated in-place each frame
+  private _leaderboardEntries: import('../ui/hud').LeaderboardEntry[] = []
+
+  // Audio event handlers — stored for cleanup
+  private _onAudioEnter = () => soundManager.play('entry')
+  private _onAudioClose = (result: PlayResult) => soundManager.play(result.pnl >= 0 ? 'close_win' : 'close_loss')
+  private _onAudioMatchEnd = () => soundManager.play('match_end')
+
+  // Coin burst particles
+  private coinBurst: CoinBurst
+  private _onCoinBurst = (result: PlayResult) => {
+    if (result.pnl > 0) {
+      const pos = this.activePlayHud.getCloseButtonWorldPosition()
+      this.coinBurst.burst(pos.x, pos.y)
+    }
+  }
+
+  // Screen shake — targets gameLayer, not app.stage
+  private _gameLayer: Container | null = null
+  private _onShakeClose = (result: PlayResult) => {
+    if (!this._gameLayer) return
+    const threshold = this.playManager.getBankroll() * GAME_CONFIG.SHAKE_THRESHOLD_PERCENT
+    if (result.pnl > threshold) {
+      this.shakeGameLayer()
+    }
+  }
+
+  constructor(seed?: number, gameLayer?: Container) {
+    this._gameLayer = gameLayer ?? null
     const s = seed ?? Date.now()
     this.chartGen = new ChartGenerator(s)
     this.playManager = new PlayManager()
     this.stateMachine = new PlayStateMachine()
-    this.botPlayer = new BotPlayer(s + 1)
+
+    // Create 3 bots with different personalities and seeds
+    this.bots = BOT_PERSONALITIES.map((p, i) => new BotPlayer(s + i + 1, p))
+
+    // Preallocate leaderboard entries (player + 3 bots)
+    this._leaderboardEntries = [
+      { name: 'You', color: PLAYER_COLOR, bankroll: GAME_CONFIG.STARTING_BANKROLL, isPlayer: true },
+      ...this.bots.map(b => ({
+        name: b.getName(), color: b.getColor(), bankroll: GAME_CONFIG.STARTING_BANKROLL, isPlayer: false,
+      })),
+    ]
 
     // UI components
     this.hud = new Hud()
     this.chartRenderer = new ChartRenderer(this.chartGen)
     this.entryMarker = new EntryMarker()
     this.chargeBar = new ChargeBar()
+    this.coinBurst = new CoinBurst()
     this.activePlayHud = new ActivePlayHud({
       onClose: () => this.closePlay(),
     })
@@ -84,6 +126,7 @@ export class GameplayScreen implements IScreen {
     this.view.addChild(this.entryMarker)
     this.view.addChild(this.activePlayHud)
     this.view.addChild(this.chargeBar)
+    this.view.addChild(this.coinBurst.view)
     this.view.addChild(this.touchZones)
 
     // Listen for state changes to update UI
@@ -95,6 +138,17 @@ export class GameplayScreen implements IScreen {
         this.chargeBar.hide()
       }
     })
+
+    // Audio observer — wired via eventBus, not called in game logic
+    eventBus.on('play:enter', this._onAudioEnter)
+    eventBus.on('play:close', this._onAudioClose)
+    eventBus.on('match:end', this._onAudioMatchEnd)
+
+    // Screen shake on big win
+    eventBus.on('play:close', this._onShakeClose)
+
+    // Coin burst on profitable close
+    eventBus.on('play:close', this._onCoinBurst)
   }
 
   resize(width: number, height: number): void {
@@ -125,6 +179,15 @@ export class GameplayScreen implements IScreen {
     this.touchZones.resize(width - 16, TOUCH_ZONE_HEIGHT - 8)
   }
 
+  onEnter(): void {
+    soundManager.play('chart_ambient')
+  }
+
+  /** Expose internal components for tutorial overlay integration */
+  getTouchZones(): TouchZones { return this.touchZones }
+  getActivePlayHud(): ActivePlayHud { return this.activePlayHud }
+  getChartGen(): ChartGenerator { return this.chartGen }
+
   /** Set callback for match end — screen transition deferred to avoid destroying mid-update */
   setOnMatchEnd(callback: (result: MatchResult) => void): void {
     this._onMatchEnd = callback
@@ -147,9 +210,8 @@ export class GameplayScreen implements IScreen {
 
     const currentPrice = this.chartGen.getCurrentPrice()
 
-    // HUD timer — display only, reads from logic layer
+    // HUD timer
     this.hud.setTimer(this.remainingSeconds)
-    this.hud.tickStatus(dtMs)
 
     // Check match end
     if (this.remainingSeconds <= 0) {
@@ -157,18 +219,21 @@ export class GameplayScreen implements IScreen {
       return
     }
 
-    // Bot update — build price buffer from chart data
+    // Bot updates — build price buffer once, loop all bots
     this.buildBotPriceBuffer()
-    const botAction = this.botPlayer.update(dtMs, this._botPriceBuffer, this.matchTime)
-    if (botAction) {
-      this.applyBotAction(botAction)
+    for (const bot of this.bots) {
+      const botAction = bot.update(dtMs, this._botPriceBuffer, this.matchTime)
+      if (botAction) {
+        this.applyBotAction(bot, botAction)
+      }
     }
 
-    // Bot holding status — if no timed message active, show holding state
-    if (this.botPlayer.hasOpenPlay()) {
-      // setBotHolding only updates text when no timed message is showing
-      // (handled internally by HUD)
+    // Leaderboard update — mutate preallocated entries in-place
+    this._leaderboardEntries[0]!.bankroll = this.playManager.getBankroll()
+    for (let i = 0; i < this.bots.length; i++) {
+      this._leaderboardEntries[i + 1]!.bankroll = this.bots[i]!.getBankroll()
     }
+    this.hud.updateLeaderboard(this._leaderboardEntries)
 
     // Charging update
     if (this.isCharging) {
@@ -202,7 +267,6 @@ export class GameplayScreen implements IScreen {
     this.isCharging = false
 
     if (charge.threshold <= 0) {
-      // Not enough charge — cancel
       this.cancelCharge()
       return
     }
@@ -225,7 +289,6 @@ export class GameplayScreen implements IScreen {
         currentPrice,
       )
       eventBus.emit('play:enter', play)
-      this.hud.updateBankroll(this.playManager.getBankroll())
     }
   }
 
@@ -247,21 +310,26 @@ export class GameplayScreen implements IScreen {
       this.stateMachine.transition('IDLE')
       this.activePlayHud.hide()
       this.entryMarker.hide()
-      this.hud.updateBankroll(this.playManager.getBankroll())
       eventBus.emit('play:close', result)
     }
   }
 
-  private applyBotAction(action: BotAction): void {
+  private applyBotAction(bot: BotPlayer, action: BotAction): void {
     if (action.type === 'enter') {
-      eventBus.emit('bot:enter', { direction: action.direction, sizePercent: action.sizePercent })
-      const dirLabel = action.direction === 1 ? 'UP' : 'DOWN'
-      this.hud.setBotStatus(`Bot entered ${Math.round(action.sizePercent * 100)}% ${dirLabel}`, 2000)
-      this.hud.setBotHolding(action.sizePercent)
+      eventBus.emit('bot:enter', {
+        botName: bot.getName(),
+        direction: action.direction,
+        sizePercent: action.sizePercent,
+      })
     } else {
-      eventBus.emit('bot:close', undefined)
-      this.hud.setBotStatus('Bot closed', 2000)
-      this.hud.setBotIdle()
+      eventBus.emit('bot:close', { botName: bot.getName() })
+      // Pre-settlement bankroll = current bankroll minus the P&L just settled
+      const preBankroll = bot.getBankroll() - action.result.pnl
+      eventBus.emit('bot:close:result', {
+        botName: bot.getName(),
+        pnl: action.result.pnl,
+        sizePercent: preBankroll > 0 ? action.result.size / preBankroll : 0,
+      })
     }
   }
 
@@ -271,6 +339,21 @@ export class GameplayScreen implements IScreen {
     for (let i = 0; i < buffer.length; i++) {
       this._botPriceBuffer[i] = buffer[i]!.price
     }
+  }
+
+  private shakeGameLayer(): void {
+    const layer = this._gameLayer!
+    gsap.killTweensOf(layer.position)
+    gsap.to(layer.position, {
+      x: 5,
+      duration: 0.025,
+      repeat: 7,
+      yoyo: true,
+      ease: 'sine.inOut',
+      onComplete: () => {
+        layer.position.x = 0
+      },
+    })
   }
 
   private handleMatchEnd(currentPrice: number): void {
@@ -288,28 +371,42 @@ export class GameplayScreen implements IScreen {
     // Disable touch zones to prevent post-match interactions
     this.touchZones.updateState('PLAY_OPEN')
 
-    // Auto-close bot play
-    this.botPlayer.forceClose(currentPrice, this.matchTime)
+    // Auto-close all bot plays
+    for (const bot of this.bots) {
+      bot.forceClose(currentPrice, this.matchTime)
+    }
 
-    // Build match result
+    // Build participant results
     const playerStats = calculateMatchStats(
       this.playManager.getHistory(),
       GAME_CONFIG.STARTING_BANKROLL,
     )
-    const botStats = this.botPlayer.getStats()
-    const playerBankroll = this.playManager.getBankroll()
-    const botBankroll = this.botPlayer.getBankroll()
 
-    const winner: MatchResult['winner'] =
-      playerBankroll > botBankroll ? 'player' :
-      botBankroll > playerBankroll ? 'bot' : 'tie'
+    const participants: ParticipantResult[] = [
+      {
+        name: 'You',
+        color: PLAYER_COLOR,
+        bankroll: this.playManager.getBankroll(),
+        stats: playerStats,
+        isPlayer: true,
+      },
+      ...this.bots.map(b => ({
+        name: b.getName(),
+        color: b.getColor(),
+        bankroll: b.getBankroll(),
+        stats: b.getStats(),
+        isPlayer: false,
+      })),
+    ]
+
+    // Sort by bankroll descending
+    participants.sort((a, b) => b.bankroll - a.bankroll)
+
+    const playerRank = participants.findIndex(p => p.isPlayer) + 1
 
     const result: MatchResult = {
-      playerBankroll,
-      botBankroll,
-      playerStats,
-      botStats,
-      winner,
+      participants,
+      playerRank,
       durationMs: this.matchTime,
     }
 
@@ -323,8 +420,19 @@ export class GameplayScreen implements IScreen {
   }
 
   destroy(): void {
+    // Clean up event listeners
+    eventBus.off('play:enter', this._onAudioEnter)
+    eventBus.off('play:close', this._onAudioClose)
+    eventBus.off('match:end', this._onAudioMatchEnd)
+    eventBus.off('play:close', this._onShakeClose)
+    eventBus.off('play:close', this._onCoinBurst)
+    soundManager.stop('chart_ambient')
+    if (this._gameLayer) gsap.killTweensOf(this._gameLayer.position)
+
+    this.hud.destroy()
     this.touchZones.destroy()
     this.activePlayHud.destroy()
+    this.coinBurst.destroy()
     this.view.destroy({ children: true })
   }
 }
