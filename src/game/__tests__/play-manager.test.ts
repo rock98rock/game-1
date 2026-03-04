@@ -43,8 +43,8 @@ describe('PlayManager', () => {
   it('updates bankroll on close', () => {
     const pm = new PlayManager()
     pm.enterPlay(1, 0.25, 100, 1000) // size = 2500
-    pm.closePlay(110, 5000) // +10% price = +250 P&L
-    expect(pm.getBankroll()).toBeCloseTo(10250)
+    pm.closePlay(110, 5000) // +10% price × 10x leverage = +2500 P&L
+    expect(pm.getBankroll()).toBeCloseTo(12500)
   })
 
   it('clears open play after close', () => {
@@ -63,8 +63,8 @@ describe('PlayManager', () => {
   it('calculates live P&L without closing', () => {
     const pm = new PlayManager()
     pm.enterPlay(1, 0.25, 100, 1000) // size = 2500
-    const livePnL = pm.getLivePnL(110) // +10%
-    expect(livePnL).toBeCloseTo(250) // 2500 * 10/100
+    const livePnL = pm.getLivePnL(110) // +10% × 10x leverage
+    expect(livePnL).toBeCloseTo(2500) // 2500 * 10/100 * 10
     // Play is still open
     expect(pm.hasOpenPlay()).toBe(true)
   })
@@ -98,13 +98,10 @@ describe('PlayManager', () => {
   it('floors bankroll at 0 on big loss', () => {
     const pm = new PlayManager()
     pm.enterPlay(1, 1.00, 100, 1000) // all-in = 10000
-    // P&L = 1 * 10000 * ((1 - 100) / 100) = -9900 → bankroll = 100
-    pm.closePlay(1, 5000)
-    expect(pm.getBankroll()).toBe(100)
-    // Now enter again with the 100 remaining and lose even that
-    pm.enterPlay(1, 1.00, 50, 6000) // all-in on 100
-    pm.closePlay(0.001, 7000) // price near zero → ~100% loss → floored to 0
-    expect(pm.getBankroll()).toBeCloseTo(0, 1)
+    // With 10x leverage, 10% adverse move = total wipeout
+    // P&L = 1 * 10000 * ((90 - 100) / 100) * 10 = -10000 → bankroll = 0
+    pm.closePlay(90, 5000)
+    expect(pm.getBankroll()).toBe(0)
   })
 
   it('can enter new play after closing previous', () => {

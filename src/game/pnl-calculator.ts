@@ -1,8 +1,9 @@
 import type { Direction } from './types'
+import { GAME_CONFIG } from './config'
 
 /**
  * Calculate P&L for a play.
- * Formula: direction * playSize * ((currentPrice - entryPrice) / entryPrice)
+ * Formula: direction * playSize * ((currentPrice - entryPrice) / entryPrice) * leverage
  */
 export function calculatePnL(
   direction: Direction,
@@ -10,7 +11,7 @@ export function calculatePnL(
   entryPrice: number,
   currentPrice: number,
 ): number {
-  return direction * playSize * ((currentPrice - entryPrice) / entryPrice)
+  return direction * playSize * ((currentPrice - entryPrice) / entryPrice) * GAME_CONFIG.PNL_LEVERAGE
 }
 
 /**

@@ -1,33 +1,32 @@
 import { describe, it, expect } from 'vitest'
 import { calculatePnL, settlePnL } from '../pnl-calculator'
+import { GAME_CONFIG } from '../config'
+
+const L = GAME_CONFIG.PNL_LEVERAGE
 
 describe('calculatePnL', () => {
   it('returns positive P&L for correct UP prediction', () => {
-    // UP direction, price went up
     const pnl = calculatePnL(1, 1000, 100, 110)
     expect(pnl).toBeGreaterThan(0)
-    expect(pnl).toBeCloseTo(100) // 1 * 1000 * (110 - 100) / 100 = 100
+    expect(pnl).toBeCloseTo(100 * L) // 1 * 1000 * 10/100 * leverage
   })
 
   it('returns negative P&L for wrong UP prediction', () => {
-    // UP direction, price went down
     const pnl = calculatePnL(1, 1000, 100, 90)
     expect(pnl).toBeLessThan(0)
-    expect(pnl).toBeCloseTo(-100)
+    expect(pnl).toBeCloseTo(-100 * L)
   })
 
   it('returns positive P&L for correct DOWN prediction', () => {
-    // DOWN direction, price went down
     const pnl = calculatePnL(-1, 1000, 100, 90)
     expect(pnl).toBeGreaterThan(0)
-    expect(pnl).toBeCloseTo(100)
+    expect(pnl).toBeCloseTo(100 * L)
   })
 
   it('returns negative P&L for wrong DOWN prediction', () => {
-    // DOWN direction, price went up
     const pnl = calculatePnL(-1, 1000, 100, 110)
     expect(pnl).toBeLessThan(0)
-    expect(pnl).toBeCloseTo(-100)
+    expect(pnl).toBeCloseTo(-100 * L)
   })
 
   it('returns zero P&L for zero price movement', () => {
@@ -44,7 +43,7 @@ describe('calculatePnL', () => {
   it('handles small price movements', () => {
     const pnl = calculatePnL(1, 5000, 142.30, 142.35)
     expect(pnl).toBeGreaterThan(0)
-    expect(pnl).toBeCloseTo(5000 * 0.05 / 142.30, 1)
+    expect(pnl).toBeCloseTo(5000 * 0.05 / 142.30 * L, 1)
   })
 })
 
@@ -66,7 +65,6 @@ describe('settlePnL', () => {
   })
 
   it('handles zero bankroll with positive P&L', () => {
-    // Edge case: bankroll is 0, shouldn't happen but handle gracefully
     expect(settlePnL(0, 100)).toBe(100)
   })
 })
