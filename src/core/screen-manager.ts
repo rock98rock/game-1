@@ -14,6 +14,11 @@ export class ScreenManager {
     app.ticker.add((ticker) => {
       this.currentScreen?.update(ticker.deltaTime)
     })
+
+    // Re-layout current screen on window/orientation resize
+    app.renderer.on('resize', (width: number, height: number) => {
+      this.currentScreen?.resize?.(width, height)
+    })
   }
 
   changeScreen(newScreen: IScreen): void {

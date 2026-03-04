@@ -3,6 +3,8 @@ import { COLORS } from './ui/styles/colors'
 import { ScreenManager } from './core/screen-manager'
 import { HomeScreen } from './screens/home-screen'
 import { GameplayScreen } from './screens/gameplay-screen'
+import { MatchResultScreen } from './screens/match-result-screen'
+import type { MatchResult } from './game/types'
 
 async function boot() {
   const app = new Application()
@@ -27,7 +29,17 @@ async function boot() {
 
   function showGameplay() {
     const gameplay = new GameplayScreen()
+    gameplay.setOnMatchEnd((result) => showResult(result))
     screenManager.changeScreen(gameplay)
+  }
+
+  function showResult(result: MatchResult) {
+    const resultScreen = new MatchResultScreen(
+      result,
+      () => showGameplay(),
+      () => showHome(),
+    )
+    screenManager.changeScreen(resultScreen)
   }
 
   showHome()
