@@ -1,12 +1,14 @@
 import { Container } from 'pixi.js'
 import type { IScreen } from '../core/screen-manager'
-import type { Direction } from '../game/types'
+import type { BotAction, Direction, MatchResult } from '../game/types'
 import { GAME_CONFIG } from '../game/config'
 import { ChartGenerator } from '../game/chart-generator'
 import { PlayManager } from '../game/play-manager'
 import { PlayStateMachine } from '../core/play-state-machine'
 import { eventBus } from '../core/event-bus'
 import { calculateCharge } from '../game/charge-calculator'
+import { calculateMatchStats } from '../game/style-badge'
+import { BotPlayer } from '../bot/bot-player'
 import { ChartRenderer } from '../ui/chart-renderer'
 import { TouchZones } from '../ui/touch-zones'
 import { ChargeBar } from '../ui/charge-bar'
@@ -26,6 +28,7 @@ export class GameplayScreen implements IScreen {
   private chartGen: ChartGenerator
   private playManager: PlayManager
   private stateMachine: PlayStateMachine
+  private botPlayer: BotPlayer
 
   private chartRenderer: ChartRenderer
   private touchZones: TouchZones
@@ -48,11 +51,18 @@ export class GameplayScreen implements IScreen {
   private screenWidth = 0
   private screenHeight = 0
 
-  constructor() {
-    const seed = Date.now()
-    this.chartGen = new ChartGenerator(seed)
+  // Match end callback
+  private _onMatchEnd: ((result: MatchResult) => void) | null = null
+
+  // Preallocated price buffer for bot — reused each frame
+  private _botPriceBuffer: number[] = []
+
+  constructor(seed?: number) {
+    const s = seed ?? Date.now()
+    this.chartGen = new ChartGenerator(s)
     this.playManager = new PlayManager()
     this.stateMachine = new PlayStateMachine()
+    this.botPlayer = new BotPlayer(s + 1)
 
     // UI components
     this.hud = new Hud()
@@ -115,6 +125,11 @@ export class GameplayScreen implements IScreen {
     this.touchZones.resize(width - 16, TOUCH_ZONE_HEIGHT - 8)
   }
 
+  /** Set callback for match end — screen transition deferred to avoid destroying mid-update */
+  setOnMatchEnd(callback: (result: MatchResult) => void): void {
+    this._onMatchEnd = callback
+  }
+
   update(dt: number): void {
     if (this._matchEnded) return
 
@@ -130,13 +145,29 @@ export class GameplayScreen implements IScreen {
     this.chartGen.tick(dtMs)
     this.chartRenderer.update()
 
+    const currentPrice = this.chartGen.getCurrentPrice()
+
     // HUD timer — display only, reads from logic layer
     this.hud.setTimer(this.remainingSeconds)
+    this.hud.tickStatus(dtMs)
 
     // Check match end
     if (this.remainingSeconds <= 0) {
-      this.handleMatchEnd()
+      this.handleMatchEnd(currentPrice)
       return
+    }
+
+    // Bot update — build price buffer from chart data
+    this.buildBotPriceBuffer()
+    const botAction = this.botPlayer.update(dtMs, this._botPriceBuffer, this.matchTime)
+    if (botAction) {
+      this.applyBotAction(botAction)
+    }
+
+    // Bot holding status — if no timed message active, show holding state
+    if (this.botPlayer.hasOpenPlay()) {
+      // setBotHolding only updates text when no timed message is showing
+      // (handled internally by HUD)
     }
 
     // Charging update
@@ -148,7 +179,6 @@ export class GameplayScreen implements IScreen {
 
     // Live P&L update
     if (this.stateMachine.getState() === 'PLAY_OPEN') {
-      const currentPrice = this.chartGen.getCurrentPrice()
       const pnl = this.playManager.getLivePnL(currentPrice)
       this.activePlayHud.updatePnL(pnl)
     }
@@ -189,6 +219,11 @@ export class GameplayScreen implements IScreen {
       this.stateMachine.transition('PLAY_OPEN')
       this.activePlayHud.show(play)
       this.activePlayHud.updatePnL(0)
+      this.entryMarker.show(
+        this.chartRenderer.getCurrentX(),
+        this.chartRenderer.priceToScreenY(currentPrice),
+        currentPrice,
+      )
       eventBus.emit('play:enter', play)
       this.hud.updateBankroll(this.playManager.getBankroll())
     }
@@ -217,18 +252,74 @@ export class GameplayScreen implements IScreen {
     }
   }
 
-  private handleMatchEnd(): void {
+  private applyBotAction(action: BotAction): void {
+    if (action.type === 'enter') {
+      eventBus.emit('bot:enter', { direction: action.direction, sizePercent: action.sizePercent })
+      const dirLabel = action.direction === 1 ? 'UP' : 'DOWN'
+      this.hud.setBotStatus(`Bot entered ${Math.round(action.sizePercent * 100)}% ${dirLabel}`, 2000)
+      this.hud.setBotHolding(action.sizePercent)
+    } else {
+      eventBus.emit('bot:close', undefined)
+      this.hud.setBotStatus('Bot closed', 2000)
+      this.hud.setBotIdle()
+    }
+  }
+
+  private buildBotPriceBuffer(): void {
+    const buffer = this.chartGen.getBuffer()
+    this._botPriceBuffer.length = buffer.length
+    for (let i = 0; i < buffer.length; i++) {
+      this._botPriceBuffer[i] = buffer[i]!.price
+    }
+  }
+
+  private handleMatchEnd(currentPrice: number): void {
     if (this._matchEnded) return
     this._matchEnded = true
 
-    // Auto-close any open play
+    // Auto-close player play
     if (this.stateMachine.getState() === 'PLAY_OPEN') {
       this.closePlay()
     }
     if (this.stateMachine.getState() === 'CHARGING') {
       this.cancelCharge()
     }
-    // Week 1: just stop. No result screen yet (Week 2 scope).
+
+    // Disable touch zones to prevent post-match interactions
+    this.touchZones.updateState('PLAY_OPEN')
+
+    // Auto-close bot play
+    this.botPlayer.forceClose(currentPrice, this.matchTime)
+
+    // Build match result
+    const playerStats = calculateMatchStats(
+      this.playManager.getHistory(),
+      GAME_CONFIG.STARTING_BANKROLL,
+    )
+    const botStats = this.botPlayer.getStats()
+    const playerBankroll = this.playManager.getBankroll()
+    const botBankroll = this.botPlayer.getBankroll()
+
+    const winner: MatchResult['winner'] =
+      playerBankroll > botBankroll ? 'player' :
+      botBankroll > playerBankroll ? 'bot' : 'tie'
+
+    const result: MatchResult = {
+      playerBankroll,
+      botBankroll,
+      playerStats,
+      botStats,
+      winner,
+      durationMs: this.matchTime,
+    }
+
+    eventBus.emit('match:end', result)
+
+    // Defer screen transition to avoid destroying mid-update
+    if (this._onMatchEnd) {
+      const callback = this._onMatchEnd
+      setTimeout(() => callback(result), 0)
+    }
   }
 
   destroy(): void {

@@ -18,6 +18,13 @@ export class Hud extends Container {
   // Throttle
   private _lastTimer = ''
   private _lastBankroll = ''
+  private _lastBotStatus = ''
+  private _lastSecond = -1
+
+  // Bot status timed display
+  private _botStatusTimer = 0
+  private _holdingActive = false
+  private _holdingText = ''
 
   constructor() {
     super()
@@ -56,15 +63,17 @@ export class Hud extends Container {
 
   /** Display timer value — logic layer owns the countdown */
   setTimer(remainingSeconds: number): void {
-    const formatted = formatTime(remainingSeconds)
-    if (formatted !== this._lastTimer) {
-      this._lastTimer = formatted
-      this.timerText.text = formatted
+    const s = Math.floor(remainingSeconds)
+    if (s === this._lastSecond) return
+    this._lastSecond = s
 
-      // Urgency: last 30 seconds
-      if (remainingSeconds <= 30) {
-        this.timerText.style.fill = COLORS.NEGATIVE_RED
-      }
+    const formatted = formatTime(remainingSeconds)
+    this._lastTimer = formatted
+    this.timerText.text = formatted
+
+    // Urgency: last 30 seconds
+    if (remainingSeconds <= 30) {
+      this.timerText.style.fill = COLORS.NEGATIVE_RED
     }
   }
 
@@ -73,6 +82,54 @@ export class Hud extends Container {
     if (formatted !== this._lastBankroll) {
       this._lastBankroll = formatted
       this.bankrollText.text = formatted
+    }
+  }
+
+  /** Timed bot status message (e.g. "Bot entered 25% UP") */
+  setBotStatus(msg: string, durationMs: number): void {
+    this._botStatusTimer = durationMs
+    this._setBotText(msg)
+  }
+
+  /** Persistent holding display while bot has open play */
+  setBotHolding(sizePercent: number): void {
+    this._holdingActive = true
+    this._holdingText = `Bot: playing ${Math.round(sizePercent * 100)}%...`
+    // Only update text if no timed message is active
+    if (this._botStatusTimer <= 0) {
+      this._setBotText(this._holdingText)
+    }
+  }
+
+  /** Reset bot status to idle */
+  setBotIdle(): void {
+    this._holdingActive = false
+    this._holdingText = ''
+    if (this._botStatusTimer <= 0) {
+      this._setBotText('Bot: watching...')
+    }
+  }
+
+  /** Tick the timed status countdown — call each frame */
+  tickStatus(dtMs: number): void {
+    if (this._botStatusTimer <= 0) return
+
+    this._botStatusTimer -= dtMs
+    if (this._botStatusTimer <= 0) {
+      this._botStatusTimer = 0
+      // Revert to holding or idle
+      if (this._holdingActive) {
+        this._setBotText(this._holdingText)
+      } else {
+        this._setBotText('Bot: watching...')
+      }
+    }
+  }
+
+  private _setBotText(text: string): void {
+    if (text !== this._lastBotStatus) {
+      this._lastBotStatus = text
+      this.botStatusText.text = text
     }
   }
 

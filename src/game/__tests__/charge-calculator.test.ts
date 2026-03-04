@@ -12,7 +12,14 @@ describe('calculateCharge', () => {
     expect(result.percent).toBe(0)
   })
 
-  it('returns 10% threshold at very short hold', () => {
+  it('returns 0 threshold for tap below minimum charge (prevents 1-frame taps)', () => {
+    // 50ms = 2.5% charge — below 5% minimum
+    const result = calculateCharge(50, bankroll)
+    expect(result.threshold).toBe(0)
+    expect(result.absoluteSize).toBe(0)
+  })
+
+  it('returns 10% threshold at minimum viable hold', () => {
     const result = calculateCharge(100, bankroll)
     expect(result.threshold).toBe(0.10)
     expect(result.percent).toBeCloseTo(5, 0) // 100/2000 = 5%

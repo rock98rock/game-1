@@ -1,4 +1,4 @@
-import type { Direction, OpenPlay, PlayResult, PricePoint } from '../game/types'
+import type { Direction, MatchResult, OpenPlay, PlayResult, PricePoint } from '../game/types'
 
 export interface GameEvents {
   'charge:start': { direction: Direction }
@@ -6,6 +6,9 @@ export interface GameEvents {
   'play:enter': OpenPlay
   'play:close': PlayResult
   'chart:tick': PricePoint
+  'bot:enter': { direction: Direction; sizePercent: number }
+  'bot:close': undefined
+  'match:end': MatchResult
 }
 
 type Handler<T> = (data: T) => void
@@ -25,7 +28,11 @@ class EventBus {
   }
 
   emit<K extends keyof GameEvents>(event: K, data: GameEvents[K]): void {
-    this.listeners.get(event)?.forEach((handler) => handler(data))
+    const handlers = this.listeners.get(event)
+    if (!handlers) return
+    for (const handler of handlers) {
+      handler(data)
+    }
   }
 }
 

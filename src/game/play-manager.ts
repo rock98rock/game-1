@@ -33,6 +33,10 @@ export class PlayManager {
       return null
     }
 
+    if (this.bankroll < 1) {
+      return null
+    }
+
     const size = this.bankroll * sizePercent
     const play: OpenPlay = {
       direction,

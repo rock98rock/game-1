@@ -33,6 +33,7 @@ export class ActivePlayHud extends Container {
   // Throttle text updates
   private _lastPnl = ''
   private _lastClose = ''
+  private _lastPnlPositive: boolean | null = null
 
   constructor(private readonly events: ActivePlayHudEvents) {
     super()
@@ -116,20 +117,20 @@ export class ActivePlayHud extends Container {
     if (formatted !== this._lastPnl) {
       this._lastPnl = formatted
       this.pnlText.text = formatted
-      this.pnlText.style.fill = pnl >= 0 ? COLORS.POSITIVE_GREEN : COLORS.NEGATIVE_RED
+
+      // Update close button label text
+      const closeLabel = pnl >= 0
+        ? `Take profit: ${formatted}`
+        : `Cut loss: ${formatted}`
+      this.closeText.text = closeLabel
     }
 
-    // Update close button text
-    const closeLabel = pnl >= 0
-      ? `Take profit: ${formatPnL(Math.round(pnl))}`
-      : `Cut loss: ${formatPnL(Math.round(pnl))}`
-
-    if (closeLabel !== this._lastClose) {
-      this._lastClose = closeLabel
-      this.closeText.text = closeLabel
-
-      // Update close button border color
-      const color = pnl >= 0 ? COLORS.POSITIVE_GREEN : COLORS.NEGATIVE_RED
+    // Redraw button border only when P&L sign flips
+    const isPositive = pnl >= 0
+    if (this._lastPnlPositive !== isPositive) {
+      this._lastPnlPositive = isPositive
+      const color = isPositive ? COLORS.POSITIVE_GREEN : COLORS.NEGATIVE_RED
+      this.pnlText.style.fill = color
       const btnY = this.cardHeight - CLOSE_BUTTON_HEIGHT - CARD_PADDING
       this.closeBg.clear()
       this.closeBg.roundRect(CARD_PADDING, btnY, this.cardWidth - CARD_PADDING * 2, CLOSE_BUTTON_HEIGHT, 8)
@@ -143,6 +144,7 @@ export class ActivePlayHud extends Container {
     this.visible = false
     this._lastPnl = ''
     this._lastClose = ''
+    this._lastPnlPositive = null
   }
 
   destroy(): void {

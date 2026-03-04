@@ -16,6 +16,10 @@ const PADDING_BOTTOM = 8
 /** Y-axis label count */
 const Y_LABEL_COUNT = 5
 
+/** Hoisted stroke/fill options — avoid allocation in hot path */
+const CHART_LINE_STROKE = { width: 2, color: COLORS.POSITIVE_GREEN } as const
+const GLOW_OUTER_FILL = { color: COLORS.POSITIVE_GREEN, alpha: 0.3 } as const
+
 export class ChartRenderer extends Container {
   private chartLine = new Graphics()
   private glowDot = new Graphics()
@@ -25,6 +29,11 @@ export class ChartRenderer extends Container {
 
   private chartWidth = 0
   private chartHeight = 0
+
+  // Cached min/max from last drawLine — exposed for entry marker positioning
+  private _lastMinPrice = 0
+  private _lastMaxPrice = 0
+  private _lastVisibleCount = 0
 
   // Preallocated for hot path — avoid allocation in update
   private _lastFormattedLabels: string[] = []
@@ -93,6 +102,11 @@ export class ChartRenderer extends Container {
     minPrice -= range * 0.05
     maxPrice += range * 0.05
 
+    // Cache for external consumers (entry marker positioning)
+    this._lastMinPrice = minPrice
+    this._lastMaxPrice = maxPrice
+    this._lastVisibleCount = visibleCount
+
     this.drawLine(buffer, start, visibleCount, minPrice, maxPrice)
     this.drawGlowDot(buffer, start, visibleCount, minPrice, maxPrice)
     this.updateYLabels(minPrice, maxPrice)
@@ -123,7 +137,7 @@ export class ChartRenderer extends Container {
       g.lineTo(x, y)
     }
 
-    g.stroke({ width: 2, color: COLORS.POSITIVE_GREEN })
+    g.stroke(CHART_LINE_STROKE)
   }
 
   private drawGlowDot(
@@ -145,7 +159,7 @@ export class ChartRenderer extends Container {
 
     // Outer glow
     g.circle(x, y, 6)
-    g.fill({ color: COLORS.POSITIVE_GREEN, alpha: 0.3 })
+    g.fill(GLOW_OUTER_FILL)
 
     // Inner dot
     g.circle(x, y, 3)
@@ -174,5 +188,17 @@ export class ChartRenderer extends Container {
     const range = maxPrice - minPrice || 1
     const normalized = (price - minPrice) / range // 0 = min, 1 = max
     return PADDING_TOP + (1 - normalized) * this.chartHeight // invert: high price = top
+  }
+
+  /** Convert a price to screen Y using cached min/max from last update */
+  priceToScreenY(price: number): number {
+    return this.priceToY(price, this._lastMinPrice, this._lastMaxPrice)
+  }
+
+  /** Get X position of the latest (rightmost) price point */
+  getCurrentX(): number {
+    if (this._lastVisibleCount === 0) return PADDING_LEFT
+    const xStep = this.chartWidth / (VISIBLE_POINTS - 1)
+    return PADDING_LEFT + (this._lastVisibleCount - 1) * xStep
   }
 }

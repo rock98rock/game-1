@@ -21,7 +21,7 @@ export class HomeScreen implements IScreen {
 
   constructor() {
     this.logo = new Text({
-      text: '\u26A1 VOLTIK',
+      text: '\u{1F4C8} SCALPR',
       style: { ...HEADING_STYLE, fontSize: 48, fontWeight: '700' },
     })
     this.logo.anchor.set(0.5)

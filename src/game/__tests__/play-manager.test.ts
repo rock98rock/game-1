@@ -126,6 +126,15 @@ describe('PlayManager', () => {
     expect(pm.getHistory()).toHaveLength(0)
   })
 
+  it('rejects entering a play when bankroll is zero', () => {
+    const pm = new PlayManager()
+    pm.enterPlay(1, 1.00, 100, 1000)  // all-in
+    pm.closePlay(0.001, 2000)          // near-total loss → bankroll ≈ 0
+    const play = pm.enterPlay(1, 0.25, 50, 3000)
+    expect(play).toBeNull()
+    expect(pm.hasOpenPlay()).toBe(false)
+  })
+
   it('calculates play size from current bankroll (not starting)', () => {
     const pm = new PlayManager()
     // First play: win some
