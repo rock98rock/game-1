@@ -23,8 +23,7 @@ Execute implementation tasks for Scalpr.
    - Scan your changes against the code-reviewer checklist mentally
 7. Mark the task `completed` with TaskUpdate
 8. **Update the plan file** — see Plan Progress Tracking below
-9. Run TaskList again — if more tasks are unblocked, ask:
-   > "Task [name] done. Next up: [next task name]. Continue?"
+9. Run TaskList again — if more tasks are unblocked, **immediately continue** to the next task. Do NOT ask "Continue?" — just proceed. Print a brief one-line status (e.g., "Task 1 done. Moving to Task 2: [name]") and keep going until all tasks are complete or you hit a blocker.
 
 ## Plan Progress Tracking
 
@@ -47,7 +46,7 @@ Example:
 
 ## Rules
 
-- **One task at a time.** Don't batch multiple tasks.
+- **One task at a time, but auto-continue.** Implement tasks sequentially without pausing for confirmation.
 - **No scope creep.** Only build what the task description says.
 - **Test as you go.** If a Vitest test file exists for the module, run it after changes.
 - **If blocked:** Don't guess. Create a new task describing the blocker and ask the user.

@@ -1,4 +1,4 @@
-import type { BotAIAction, Direction } from '../game/types'
+import type { BotAIAction, Direction, PlayMode } from '../game/types'
 import type { BotPersonality } from '../game/config'
 import { BOT_CONFIG } from '../game/config'
 import { createRNG } from '../utils/rng'
@@ -8,6 +8,7 @@ type BotInternalState = 'IDLE' | 'PLAY_OPEN'
 export class BotAI {
   private rng: () => number
   private personality: BotPersonality
+  private mode: PlayMode
   private state: BotInternalState = 'IDLE'
   private accumulatedMs = 0
   private cooldownRemaining = 0
@@ -20,9 +21,10 @@ export class BotAI {
   private takeProfitThreshold = 0
   private cutLossThreshold = 0
 
-  constructor(seed: number, personality: BotPersonality) {
+  constructor(seed: number, personality: BotPersonality, mode: PlayMode = 'ONE_SHOT') {
     this.rng = createRNG(seed)
     this.personality = personality
+    this.mode = mode
     this.maxPlays = this.pickMaxPlays()
     this.cooldownRemaining = this.pickCooldown()
   }
@@ -47,6 +49,7 @@ export class BotAI {
   rejectEnter(): void {
     this.state = 'IDLE'
     this.playCount--
+    this.cooldownRemaining = this.personality.cooldownMinMs
   }
 
   reset(seed: number): void {
@@ -116,6 +119,11 @@ export class BotAI {
     const directedChange = this.entryDirection * priceDelta
 
     if (directedChange >= this.takeProfitThreshold) {
+      // In TRADER mode, consider partial close instead of full close
+      if (this.mode === 'TRADER' && this.rng() < this.personality.partialCloseRate) {
+        const percent = this.pickPartialClosePercent()
+        return { type: 'partial_close', percent }
+      }
       this.state = 'IDLE'
       this.cooldownRemaining = this.pickCooldown()
       return { type: 'close' }
@@ -126,7 +134,27 @@ export class BotAI {
       return { type: 'close' }
     }
 
+    // In TRADER mode, consider adding on when profitable
+    if (this.mode === 'TRADER' && directedChange > 0 && this.rng() < this.personality.addonRate) {
+      const sizePercent = this.pickAddonSize()
+      return { type: 'addon', sizePercent }
+    }
+
     return null
+  }
+
+  private pickAddonSize(): number {
+    const sizes = this.personality.addonSizingWeights
+    const index = Math.floor(this.rng() * sizes.length)
+    return sizes[index]!
+  }
+
+  private static readonly PARTIAL_CLOSE_OPTIONS = [0.25, 0.50, 0.75] as const
+
+  private pickPartialClosePercent(): number {
+    // Close 25%, 50%, or 75% — never 100% (that's a full close)
+    const index = Math.floor(this.rng() * BotAI.PARTIAL_CLOSE_OPTIONS.length)
+    return BotAI.PARTIAL_CLOSE_OPTIONS[index]!
   }
 
   private pickDirection(priceBuffer: number[]): Direction {

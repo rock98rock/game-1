@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { TutorialStateMachine, type TutorialState } from '../game/tutorial-state'
 import { eventBus } from '../core/event-bus'
 import type { ChartGenerator } from '../game/chart-generator'
-import type { TouchZones } from '../ui/touch-zones'
+import type { UnifiedBottomPanel } from '../ui/unified-bottom-panel'
 import type { ActivePlayHud } from '../ui/active-play-hud'
 import { COLORS } from '../ui/styles/colors'
 import { SUBHEADING_STYLE, BODY_STYLE, CAPTION_STYLE } from '../ui/styles/typography'
@@ -21,7 +21,7 @@ const DOTS_CACHE = [
 ]
 
 interface TutorialOverlayDeps {
-  touchZones: TouchZones
+  touchZones: UnifiedBottomPanel
   activePlayHud: ActivePlayHud
   chartGen: ChartGenerator
   overlayLayer: Container

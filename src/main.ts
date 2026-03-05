@@ -5,7 +5,7 @@ import { HomeScreen } from './screens/home-screen'
 import { GameplayScreen } from './screens/gameplay-screen'
 import { MatchResultScreen } from './screens/match-result-screen'
 import { TutorialOverlay } from './screens/tutorial-overlay'
-import type { MatchResult } from './game/types'
+import type { MatchResult, PlayMode } from './game/types'
 
 const TUTORIAL_COMPLETE_KEY = 'scalpr_tutorial_complete'
 
@@ -31,13 +31,16 @@ async function boot() {
 
   function showHome() {
     const home = new HomeScreen()
-    home.setOnPlay(() => showGameplay())
+    home.setOnPlay((mode) => showGameplay(mode))
     home.setOnTutorial(() => showTutorial())
     screenManager.changeScreen(home)
   }
 
-  function showGameplay() {
-    const gameplay = new GameplayScreen(undefined, screenManager.gameLayer)
+  let lastPlayMode: PlayMode = 'ONE_SHOT'
+
+  function showGameplay(mode: PlayMode = lastPlayMode) {
+    lastPlayMode = mode
+    const gameplay = new GameplayScreen(undefined, screenManager.gameLayer, mode)
     gameplay.setOnMatchEnd((result) => showResult(result))
     screenManager.changeScreen(gameplay)
   }
@@ -47,7 +50,7 @@ async function boot() {
     screenManager.changeScreen(gameplay)
 
     const overlay = new TutorialOverlay({
-      touchZones: gameplay.getTouchZones(),
+      touchZones: gameplay.getBottomPanel(),
       activePlayHud: gameplay.getActivePlayHud(),
       chartGen: gameplay.getChartGen(),
       overlayLayer: screenManager.overlayLayer,

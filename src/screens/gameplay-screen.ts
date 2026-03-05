@@ -1,17 +1,16 @@
 import { Container } from 'pixi.js'
 import gsap from 'gsap'
 import type { IScreen } from '../core/screen-manager'
-import type { BotAction, Direction, MatchResult, ParticipantResult, PlayResult } from '../game/types'
+import type { BotAction, Direction, PlayMode, MatchResult, ParticipantResult, PlayResult } from '../game/types'
 import { GAME_CONFIG, BOT_PERSONALITIES, PLAYER_COLOR, VOLATILITY, DIFFICULTY_CONFIG, ZOOM_LEVELS } from '../game/config'
 import { ChartGenerator } from '../game/chart-generator'
-import { PlayManager } from '../game/play-manager'
 import { PlayStateMachine } from '../core/play-state-machine'
+import { PlayOrchestrator } from '../game/play-orchestrator'
 import { eventBus } from '../core/event-bus'
-import { calculateCharge } from '../game/charge-calculator'
 import { calculateMatchStats } from '../game/style-badge'
 import { BotPlayer } from '../bot/bot-player'
 import { ChartRenderer } from '../ui/chart-renderer'
-import { TouchZones } from '../ui/touch-zones'
+import { UnifiedBottomPanel } from '../ui/unified-bottom-panel'
 import { ChargeBar } from '../ui/charge-bar'
 import { ActivePlayHud } from '../ui/active-play-hud'
 import { EntryMarker } from '../ui/entry-marker'
@@ -21,6 +20,7 @@ import { Hud } from '../ui/hud'
 import { soundManager } from '../audio/sound-manager'
 import { GameAudioController } from '../audio/game-audio-controller'
 import { CoinBurst } from '../ui/coin-burst'
+import { InfoStrip } from '../ui/info-strip'
 import { BotDrama } from '../ui/bot-drama'
 import { ChartZoomControls } from '../ui/chart-zoom-controls'
 import { createMatchHistory } from '../game/match-history'
@@ -38,12 +38,13 @@ export class GameplayScreen implements IScreen {
   readonly view = new Container()
 
   private chartGen: ChartGenerator
-  private playManager: PlayManager
+  private orchestrator: PlayOrchestrator
   private stateMachine: PlayStateMachine
   private bots: BotPlayer[]
 
+  private playMode: PlayMode
   private chartRenderer: ChartRenderer
-  private touchZones: TouchZones
+  private bottomPanel: UnifiedBottomPanel
   private chargeBar: ChargeBar
   private activePlayHud: ActivePlayHud
   private entryMarker: EntryMarker
@@ -52,11 +53,8 @@ export class GameplayScreen implements IScreen {
   private hud: Hud
   private botDrama: BotDrama
   private zoomControls: ChartZoomControls
+  private infoStrip: InfoStrip
 
-  // Charging state — preallocated, no allocs in hot path
-  private chargeDirection: Direction = 1
-  private chargeStartTime = 0
-  private isCharging = false
   private matchTime = 0
 
   // Match timer — logic layer owns this, HUD just displays it
@@ -102,18 +100,19 @@ export class GameplayScreen implements IScreen {
   private _gameLayer: Container | null = null
   private _onShakeClose = (result: PlayResult) => {
     if (!this._gameLayer) return
-    const threshold = this.playManager.getBankroll() * GAME_CONFIG.SHAKE_THRESHOLD_PERCENT
+    const threshold = this.orchestrator.getBankroll() * GAME_CONFIG.SHAKE_THRESHOLD_PERCENT
     if (result.pnl > threshold) {
       this.shakeGameLayer()
     }
   }
 
-  constructor(seed?: number, gameLayer?: Container) {
+  constructor(seed?: number, gameLayer?: Container, mode: PlayMode = 'ONE_SHOT') {
     this._gameLayer = gameLayer ?? null
+    this.playMode = mode
     const s = seed ?? Date.now()
     this.chartGen = new ChartGenerator(s)
-    this.playManager = new PlayManager()
     this.stateMachine = new PlayStateMachine()
+    this.orchestrator = new PlayOrchestrator(mode, this.stateMachine)
 
     // Phase 4: Adaptive AI — read match history, calculate difficulty
     this.matchHistory = createMatchHistory()
@@ -123,7 +122,7 @@ export class GameplayScreen implements IScreen {
     // Create 3 bots with difficulty-adjusted personalities
     this.bots = BOT_PERSONALITIES.map((p, i) => {
       const adjusted = applyDifficulty(p, difficultyModifier)
-      return new BotPlayer(s + i + 1, adjusted)
+      return new BotPlayer(s + i + 1, adjusted, mode)
     })
 
     // Chart pacer (separate from burst system)
@@ -149,16 +148,23 @@ export class GameplayScreen implements IScreen {
     this.chargeBar = new ChargeBar()
     this.coinBurst = new CoinBurst()
     this.botDrama = new BotDrama()
+    this.infoStrip = new InfoStrip()
+    this.infoStrip.visible = false
     this.zoomControls = new ChartZoomControls((levelIndex) => {
       this.chartRenderer.setVisiblePoints(ZOOM_LEVELS[levelIndex]!)
     })
     this.activePlayHud = new ActivePlayHud({
       onClose: () => this.closePlay(),
     })
-    this.touchZones = new TouchZones({
+    this.bottomPanel = new UnifiedBottomPanel(mode, {
       onChargeStart: (dir) => this.startCharge(dir),
       onChargeRelease: (dir) => this.releaseCharge(dir),
       onChargeCancel: () => this.cancelCharge(),
+      onClose: () => this.closePlay(),
+      onAddonStart: () => this.startAddonCharge(),
+      onAddonRelease: () => this.releaseAddonCharge(),
+      onCloseChargeStart: () => this.startCloseCharge(),
+      onCloseChargeRelease: () => this.releaseCloseCharge(),
     })
 
     // Add PnlFill into chart's masked container (clipped to chart area)
@@ -173,16 +179,25 @@ export class GameplayScreen implements IScreen {
     this.view.addChild(this.chargeBar)
     this.view.addChild(this.coinBurst.view)
     this.view.addChild(this.botDrama)
-    this.view.addChild(this.touchZones)
-    this.view.addChild(this.activePlayHud) // above touchZones — they share bottom slot
+    this.view.addChild(this.infoStrip)
+    this.view.addChild(this.bottomPanel)
+    this.view.addChild(this.activePlayHud) // above bottomPanel — they share bottom slot
 
     // Listen for state changes to update UI
     this.stateMachine.onStateChange((_from, to) => {
-      this.touchZones.updateState(to)
-      if (to === 'CHARGING') {
+      this.bottomPanel.updateState(to)
+      if (to === 'CHARGING' || to === 'CHARGING_ADDON' || to === 'CHARGING_CLOSE') {
         this.chargeBar.show()
       } else {
         this.chargeBar.hide()
+      }
+      // TRADER mode: show/hide InfoStrip
+      if (this.playMode === 'TRADER') {
+        if (to === 'PLAY_OPEN' || to === 'CHARGING_ADDON' || to === 'CHARGING_CLOSE') {
+          this.infoStrip.show()
+        } else if (to === 'IDLE') {
+          this.infoStrip.hide()
+        }
       }
     })
 
@@ -225,9 +240,14 @@ export class GameplayScreen implements IScreen {
     this.chargeBar.position.set(16, chargeBarY)
     this.chargeBar.resize(width - 32)
 
+    // InfoStrip — above bottom panel, only for TRADER mode
+    const infoStripY = height - TOUCH_ZONE_HEIGHT - 40
+    this.infoStrip.position.set(8, infoStripY)
+    this.infoStrip.resize(width - 16)
+
     const touchZoneY = height - TOUCH_ZONE_HEIGHT
-    this.touchZones.position.set(8, touchZoneY)
-    this.touchZones.resize(width - 16, TOUCH_ZONE_HEIGHT - 8)
+    this.bottomPanel.position.set(8, touchZoneY)
+    this.bottomPanel.resize(width - 16, TOUCH_ZONE_HEIGHT - 8)
 
     // ActivePlayHud shares bottom slot with touch zones
     this.activePlayHud.position.set(8, touchZoneY)
@@ -240,7 +260,7 @@ export class GameplayScreen implements IScreen {
   }
 
   /** Expose internal components for tutorial overlay integration */
-  getTouchZones(): TouchZones { return this.touchZones }
+  getBottomPanel(): UnifiedBottomPanel { return this.bottomPanel }
   getActivePlayHud(): ActivePlayHud { return this.activePlayHud }
   getChartGen(): ChartGenerator { return this.chartGen }
 
@@ -265,7 +285,7 @@ export class GameplayScreen implements IScreen {
     for (let i = 0; i < this.bots.length; i++) {
       this._botBankrollBuffer[i] = this.bots[i]!.getBankroll()
     }
-    this.rubberBand.update(dtMs, this.playManager.getBankroll(), this._botBankrollBuffer)
+    this.rubberBand.update(dtMs, this.orchestrator.getBankroll(), this._botBankrollBuffer)
     const volatilityMultiplier = this.rubberBand.getMultiplier()
 
     // Chart generation with adaptive params
@@ -304,29 +324,44 @@ export class GameplayScreen implements IScreen {
     }
 
     // Leaderboard update — mutate preallocated entries in-place
-    this._leaderboardEntries[0]!.bankroll = this.playManager.getBankroll()
+    this._leaderboardEntries[0]!.bankroll = this.orchestrator.getBankroll()
     for (let i = 0; i < this.bots.length; i++) {
       this._leaderboardEntries[i + 1]!.bankroll = this.bots[i]!.getBankroll()
     }
     this.hud.updateLeaderboard(this._leaderboardEntries)
 
     // Charging update
-    if (this.isCharging) {
-      const holdMs = this.matchTime - this.chargeStartTime
-      const charge = calculateCharge(holdMs, this.playManager.getBankroll())
+    if (this.orchestrator.getIsCharging()) {
+      const charge = this.orchestrator.calculateCurrentCharge(this.matchTime)
       this.chargeBar.update(charge)
     }
 
+    // InfoStrip auto-collapse timer
+    if (this.playMode === 'TRADER') {
+      this.infoStrip.updateTimer(dtMs)
+    }
+
     // Live P&L update + heartbeat intensity (dead-band throttled)
-    if (this.stateMachine.getState() === 'PLAY_OPEN') {
-      const pnl = this.playManager.getLivePnL(currentPrice)
+    const currentPlayState = this.stateMachine.getState()
+    if (currentPlayState === 'PLAY_OPEN' || currentPlayState === 'CHARGING_ADDON' || currentPlayState === 'CHARGING_CLOSE') {
+      const pnl = this.orchestrator.getLivePnL(currentPrice)
       this.activePlayHud.updatePnL(pnl)
+
+      // TRADER mode: update InfoStrip with position data
+      if (this.playMode === 'TRADER') {
+        const position = this.orchestrator.getOpenPosition()
+        if (position) {
+          const bankroll = this.orchestrator.getBankroll()
+          const riskPercent = bankroll > 0 ? position.totalSize / bankroll : 0
+          this.infoStrip.updatePosition(position, pnl, riskPercent, currentPrice)
+        }
+      }
 
       // Position markers track with chart
       this.entryMarker.updatePosition(this.chartRenderer)
       this.pnlFill.redraw(this.chartRenderer)
 
-      const bankroll = this.playManager.getBankroll()
+      const bankroll = this.orchestrator.getBankroll()
       const intensity = bankroll > 0 ? Math.min(Math.abs(pnl) / (bankroll * 0.3), 1) : 0
       if (Math.abs(intensity - this._lastHeartbeatIntensity) > 0.02) {
         this._lastHeartbeatIntensity = intensity
@@ -342,63 +377,65 @@ export class GameplayScreen implements IScreen {
   }
 
   private startCharge(direction: Direction): void {
-    if (!this.stateMachine.canTransition('CHARGING')) return
-
-    this.chargeDirection = direction
-    this.chargeStartTime = this.matchTime
-    this.isCharging = true
-    this.stateMachine.transition('CHARGING')
-    eventBus.emit('charge:start', { direction })
+    const started = this.orchestrator.startCharge(direction, this.matchTime)
+    if (started) {
+      eventBus.emit('charge:start', { direction })
+    }
   }
 
   private releaseCharge(_direction: Direction): void {
-    if (this.stateMachine.getState() !== 'CHARGING') return
-
-    const holdMs = this.matchTime - this.chargeStartTime
-    const charge = calculateCharge(holdMs, this.playManager.getBankroll())
-    this.isCharging = false
-
-    if (charge.threshold <= 0) {
-      this.cancelCharge()
-      return
-    }
-
     const currentPrice = this.chartGen.getCurrentPrice()
-    const play = this.playManager.enterPlay(
-      this.chargeDirection,
-      charge.threshold,
-      currentPrice,
-      this.matchTime,
-    )
+    const result = this.orchestrator.releaseCharge(this.matchTime, currentPrice)
 
-    if (play) {
-      this.stateMachine.transition('PLAY_OPEN')
-      this.activePlayHud.show(play)
-      this.activePlayHud.updatePnL(0)
+    if (result && 'entryPrice' in result && !('exitPrice' in result)) {
+      // Play was entered — show entry UI
+      const direction = result.direction
       const buffer = this.chartGen.getBuffer()
       const entryPointTime = buffer[buffer.length - 1]!.time
+
+      // Set position direction for TRADER mode bottom panel
+      this.bottomPanel.setPositionDirection(direction)
+      this.bottomPanel.setAddonDisabled(!this.orchestrator.canAddon())
+
+      // ActivePlayHud needs OpenPlay shape — in TRADER mode create a compatible view
+      if ('size' in result) {
+        this.activePlayHud.show(result)
+      } else {
+        this.activePlayHud.show({
+          direction,
+          size: result.sizeCoins,
+          sizePercent: 0,
+          entryPrice: result.entryPrice,
+          entryTime: result.entryTime,
+        })
+      }
+      this.activePlayHud.updatePnL(0)
       this.entryMarker.show(currentPrice, entryPointTime)
-      this.pnlFill.show(currentPrice, entryPointTime, this.chargeDirection)
-      eventBus.emit('play:enter', play)
+      this.pnlFill.show(currentPrice, entryPointTime, direction)
+      eventBus.emit('play:enter', {
+        direction,
+        size: 'sizeCoins' in result ? result.sizeCoins : result.size,
+        sizePercent: 'sizePercent' in result ? result.sizePercent : 0,
+        entryPrice: result.entryPrice,
+        entryTime: result.entryTime,
+      })
     }
   }
 
   private cancelCharge(): void {
-    if (this.stateMachine.getState() !== 'CHARGING') return
-
-    this.isCharging = false
-    this.stateMachine.transition('IDLE')
-    eventBus.emit('charge:cancel', undefined)
+    const cancelled = this.orchestrator.cancelCharge()
+    if (cancelled) {
+      eventBus.emit('charge:cancel', undefined)
+    }
   }
 
   private closePlay(): void {
     if (this.stateMachine.getState() !== 'PLAY_OPEN') return
 
     const currentPrice = this.chartGen.getCurrentPrice()
-    const result = this.playManager.closePlay(currentPrice, this.matchTime)
+    const result = this.orchestrator.closePlay(currentPrice, this.matchTime)
 
     if (result) {
-      this.stateMachine.transition('IDLE')
       this.activePlayHud.hide()
       this.entryMarker.hide()
       this.pnlFill.clear()
@@ -409,6 +446,52 @@ export class GameplayScreen implements IScreen {
     }
   }
 
+  // --- TRADER mode: add-on and partial close charge ---
+
+  private startAddonCharge(): void {
+    const started = this.orchestrator.startAddonCharge(this.matchTime)
+    if (started) {
+      eventBus.emit('charge:start', { direction: this.orchestrator.getChargeDirection() })
+    }
+  }
+
+  private releaseAddonCharge(): void {
+    const currentPrice = this.chartGen.getCurrentPrice()
+    const result = this.orchestrator.releaseCharge(this.matchTime, currentPrice)
+    if (result && 'sizeCoins' in result) {
+      eventBus.emit('play:addon', result)
+      // Update addon disabled state
+      this.bottomPanel.setAddonDisabled(!this.orchestrator.canAddon())
+    }
+  }
+
+  private startCloseCharge(): void {
+    const started = this.orchestrator.startCloseCharge(this.matchTime)
+    if (started) {
+      eventBus.emit('charge:start', { direction: this.orchestrator.getChargeDirection() })
+    }
+  }
+
+  private releaseCloseCharge(): void {
+    const currentPrice = this.chartGen.getCurrentPrice()
+    const result = this.orchestrator.releaseCharge(this.matchTime, currentPrice)
+    if (result && 'exitPrice' in result) {
+      eventBus.emit('play:partial_close', result)
+      const buffer = this.chartGen.getBuffer()
+      const exitPointTime = buffer[buffer.length - 1]!.time
+      this.exitMarkerPool.addExit(exitPointTime, currentPrice, result.pnl, this.matchTime)
+
+      // If position fully closed, hide overlays
+      if (!this.orchestrator.hasOpenPlay()) {
+        this.activePlayHud.hide()
+        this.entryMarker.hide()
+        this.pnlFill.clear()
+      }
+      // Update addon disabled state
+      this.bottomPanel.setAddonDisabled(!this.orchestrator.canAddon())
+    }
+  }
+
   private applyBotAction(bot: BotPlayer, action: BotAction): void {
     if (action.type === 'enter') {
       eventBus.emit('bot:enter', {
@@ -416,7 +499,7 @@ export class GameplayScreen implements IScreen {
         direction: action.direction,
         sizePercent: action.sizePercent,
       })
-    } else {
+    } else if (action.type === 'close' || action.type === 'partial_close') {
       eventBus.emit('bot:close', { botName: bot.getName() })
       // Pre-settlement bankroll = current bankroll minus the P&L just settled
       const preBankroll = bot.getBankroll() - action.result.pnl
@@ -455,12 +538,21 @@ export class GameplayScreen implements IScreen {
     if (this._matchEnded) return
     this._matchEnded = true
 
-    // Auto-close player play
-    if (this.stateMachine.getState() === 'PLAY_OPEN') {
-      this.closePlay()
+    // Cancel any in-progress charge first (before closing plays)
+    const state = this.stateMachine.getState()
+    if (state === 'CHARGING' || state === 'CHARGING_ADDON' || state === 'CHARGING_CLOSE') {
+      this.orchestrator.cancelCharge()
     }
-    if (this.stateMachine.getState() === 'CHARGING') {
-      this.cancelCharge()
+
+    // Force-close any open play (bypasses state machine)
+    if (this.orchestrator.hasOpenPlay()) {
+      const result = this.orchestrator.forceClose(currentPrice, this.matchTime)
+      if (result) {
+        eventBus.emit('play:close', result)
+      }
+      this.activePlayHud.hide()
+      this.entryMarker.hide()
+      this.pnlFill.clear()
     }
 
     // Safety: unconditionally clear visual overlays
@@ -468,8 +560,8 @@ export class GameplayScreen implements IScreen {
     this.pnlFill.clear()
     this.exitMarkerPool.reset()
 
-    // Disable touch zones to prevent post-match interactions
-    this.touchZones.disable()
+    // Disable bottom panel to prevent post-match interactions
+    this.bottomPanel.disable()
 
     // Auto-close all bot plays
     for (const bot of this.bots) {
@@ -478,7 +570,7 @@ export class GameplayScreen implements IScreen {
 
     // Build participant results
     const playerStats = calculateMatchStats(
-      this.playManager.getHistory(),
+      this.orchestrator.getHistory(),
       GAME_CONFIG.STARTING_BANKROLL,
     )
 
@@ -486,7 +578,7 @@ export class GameplayScreen implements IScreen {
       {
         name: 'You',
         color: PLAYER_COLOR,
-        bankroll: this.playManager.getBankroll(),
+        bankroll: this.orchestrator.getBankroll(),
         stats: playerStats,
         isPlayer: true,
       },
@@ -514,7 +606,7 @@ export class GameplayScreen implements IScreen {
     const rank2Bankroll = participants[1]?.bankroll ?? GAME_CONFIG.STARTING_BANKROLL
     this.matchHistory.saveResult({
       won: playerRank === 1,
-      marginPercent: ((this.playManager.getBankroll() - rank2Bankroll) / GAME_CONFIG.STARTING_BANKROLL) * 100,
+      marginPercent: ((this.orchestrator.getBankroll() - rank2Bankroll) / GAME_CONFIG.STARTING_BANKROLL) * 100,
       timestamp: Date.now(),
     })
 
@@ -536,9 +628,10 @@ export class GameplayScreen implements IScreen {
     if (this._gameLayer) gsap.killTweensOf(this._gameLayer.position)
 
     this.hud.destroy()
-    this.touchZones.destroy()
+    this.bottomPanel.destroy()
     this.activePlayHud.destroy()
     this.coinBurst.destroy()
+    this.infoStrip.destroy()
     this.botDrama.destroy()
     this.view.destroy({ children: true })
   }

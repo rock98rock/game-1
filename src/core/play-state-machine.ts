@@ -5,7 +5,9 @@ type StateChangeCallback = (from: PlayState, to: PlayState) => void
 const VALID_TRANSITIONS: Record<PlayState, readonly PlayState[]> = {
   IDLE: ['CHARGING'],
   CHARGING: ['PLAY_OPEN', 'IDLE'],
-  PLAY_OPEN: ['IDLE'],
+  PLAY_OPEN: ['IDLE', 'CHARGING_ADDON', 'CHARGING_CLOSE'],
+  CHARGING_ADDON: ['PLAY_OPEN'],
+  CHARGING_CLOSE: ['PLAY_OPEN', 'IDLE'],
 }
 
 export class PlayStateMachine {

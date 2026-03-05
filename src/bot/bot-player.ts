@@ -1,19 +1,24 @@
-import type { BotAction, PlayResult, MatchStats } from '../game/types'
+import type { BotAction, BotAIAction, PlayResult, PlayMode, MatchStats } from '../game/types'
 import type { BotPersonality } from '../game/config'
 import { GAME_CONFIG } from '../game/config'
 import { PlayManager } from '../game/play-manager'
+import { PositionManager } from '../game/position-manager'
 import { calculateMatchStats } from '../game/style-badge'
 import { BotAI } from './bot-ai'
 
 export class BotPlayer {
   private ai: BotAI
   private pm: PlayManager
+  private positionMgr: PositionManager
   private personality: BotPersonality
+  private mode: PlayMode
 
-  constructor(seed: number, personality: BotPersonality) {
+  constructor(seed: number, personality: BotPersonality, mode: PlayMode = 'ONE_SHOT') {
     this.personality = personality
-    this.ai = new BotAI(seed, personality)
+    this.mode = mode
+    this.ai = new BotAI(seed, personality, mode)
     this.pm = new PlayManager()
+    this.positionMgr = new PositionManager()
   }
 
   getName(): string {
@@ -33,45 +38,103 @@ export class BotPlayer {
 
     const currentPrice = priceBuffer[priceBuffer.length - 1]!
 
+    if (this.mode === 'TRADER') {
+      return this.applyTraderAction(action, currentPrice, matchTimeMs)
+    }
+
+    return this.applyOneShotAction(action, currentPrice, matchTimeMs)
+  }
+
+  private applyOneShotAction(
+    action: BotAIAction,
+    currentPrice: number,
+    matchTimeMs: number,
+  ): BotAction | null {
     if (action.type === 'enter' && !this.pm.hasOpenPlay()) {
-      const play = this.pm.enterPlay(action.direction, action.sizePercent, currentPrice, matchTimeMs)
+      const play = this.pm.enterPlay(
+        action.direction,
+        action.sizePercent,
+        currentPrice,
+        matchTimeMs,
+      )
       if (play === null) {
         this.ai.rejectEnter()
         return null
       }
-      return action
+      return { type: 'enter', direction: action.direction, sizePercent: action.sizePercent }
     } else if (action.type === 'close' && this.pm.hasOpenPlay()) {
       const result = this.pm.closePlay(currentPrice, matchTimeMs)
       if (result) {
         return { type: 'close', result }
       }
     }
+    return null
+  }
 
+  private applyTraderAction(
+    action: BotAIAction,
+    currentPrice: number,
+    matchTimeMs: number,
+  ): BotAction | null {
+    if (action.type === 'enter' && !this.positionMgr.hasOpenPlay()) {
+      const entry = this.positionMgr.addEntry(
+        action.direction,
+        action.sizePercent,
+        currentPrice,
+        matchTimeMs,
+      )
+      if (entry === null) {
+        this.ai.rejectEnter()
+        return null
+      }
+      return { type: 'enter', direction: action.direction, sizePercent: action.sizePercent }
+    } else if (action.type === 'addon' && this.positionMgr.hasOpenPlay()) {
+      const entry = this.positionMgr.addEntry(
+        this.positionMgr.getOpenPosition()!.direction,
+        action.sizePercent,
+        currentPrice,
+        matchTimeMs,
+      )
+      if (entry === null) return null
+      return { type: 'addon', sizePercent: action.sizePercent }
+    } else if (action.type === 'partial_close' && this.positionMgr.hasOpenPlay()) {
+      const result = this.positionMgr.closePartial(action.percent, currentPrice, matchTimeMs)
+      if (result) {
+        return { type: 'partial_close', result }
+      }
+    } else if (action.type === 'close' && this.positionMgr.hasOpenPlay()) {
+      const result = this.positionMgr.closeAll(currentPrice, matchTimeMs)
+      if (result) {
+        return { type: 'close', result }
+      }
+    }
     return null
   }
 
   getBankroll(): number {
-    return this.pm.getBankroll()
+    return this.mode === 'TRADER' ? this.positionMgr.getBankroll() : this.pm.getBankroll()
   }
 
   hasOpenPlay(): boolean {
-    return this.pm.hasOpenPlay()
+    return this.mode === 'TRADER' ? this.positionMgr.hasOpenPlay() : this.pm.hasOpenPlay()
   }
 
   getLivePnL(currentPrice: number): number {
-    return this.pm.getLivePnL(currentPrice)
+    return this.mode === 'TRADER' ? this.positionMgr.getLivePnL(currentPrice) : this.pm.getLivePnL(currentPrice)
   }
 
   forceClose(price: number, time: number): PlayResult | null {
-    return this.pm.closePlay(price, time)
+    return this.mode === 'TRADER' ? this.positionMgr.closeAll(price, time) : this.pm.closePlay(price, time)
   }
 
   getStats(): MatchStats {
-    return calculateMatchStats(this.pm.getHistory(), GAME_CONFIG.STARTING_BANKROLL)
+    const history = this.mode === 'TRADER' ? this.positionMgr.getHistory() : this.pm.getHistory()
+    return calculateMatchStats(history, GAME_CONFIG.STARTING_BANKROLL)
   }
 
   reset(seed: number): void {
     this.ai.reset(seed)
     this.pm.reset()
+    this.positionMgr.reset()
   }
 }

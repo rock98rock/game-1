@@ -263,6 +263,72 @@ describe('BotAI', () => {
     expect(firstRunActions).toEqual(secondRunActions)
   })
 
+  // --- TRADER mode tests ---
+
+  it('produces addon actions in TRADER mode when profitable', () => {
+    let foundAddon = false
+
+    for (let seed = 0; seed < 200 && !foundAddon; seed++) {
+      const ai = new BotAI(seed, TEST_PERSONALITY, 'TRADER')
+      let inPlay = false
+      for (let t = 0; t < 180000; t += 500) {
+        // Simulate rising prices after entry to create profitable position
+        const basePrice = inPlay ? 100 + (t / 500) * 0.3 : 100
+        const prices = makePriceBuffer([basePrice - 2, basePrice - 1, basePrice - 0.5, basePrice - 0.2, basePrice])
+        const action = ai.update(500, prices, t)
+        if (action && action.type === 'enter') inPlay = true
+        if (action && (action.type === 'close' || action.type === 'partial_close')) inPlay = false
+        if (action && action.type === 'addon') {
+          foundAddon = true
+          expect(action.sizePercent).toBeGreaterThan(0)
+          break
+        }
+      }
+    }
+
+    expect(foundAddon).toBe(true)
+  })
+
+  it('produces partial_close actions in TRADER mode when profitable', () => {
+    let foundPartialClose = false
+
+    for (let seed = 0; seed < 200 && !foundPartialClose; seed++) {
+      const ai = new BotAI(seed, TEST_PERSONALITY, 'TRADER')
+      let inPlay = false
+      for (let t = 0; t < 180000; t += 500) {
+        // Simulate rising prices after entry to trigger TP → partial close
+        const basePrice = inPlay ? 100 + (t / 500) * 0.5 : 100
+        const prices = makePriceBuffer([basePrice - 2, basePrice - 1, basePrice - 0.5, basePrice - 0.2, basePrice])
+        const action = ai.update(500, prices, t)
+        if (action && action.type === 'enter') inPlay = true
+        if (action && action.type === 'close') inPlay = false
+        if (action && action.type === 'partial_close') {
+          foundPartialClose = true
+          expect(action.percent).toBeGreaterThan(0)
+          expect(action.percent).toBeLessThan(1)
+          break
+        }
+      }
+    }
+
+    expect(foundPartialClose).toBe(true)
+  })
+
+  it('never produces addon or partial_close in ONE_SHOT mode', () => {
+    const prices = makePriceBuffer([100, 102, 104, 106, 108])
+
+    for (let seed = 0; seed < 50; seed++) {
+      const ai = new BotAI(seed, TEST_PERSONALITY, 'ONE_SHOT')
+      for (let t = 0; t < 180000; t += 500) {
+        const action = ai.update(500, prices, t)
+        if (action) {
+          expect(action.type).not.toBe('addon')
+          expect(action.type).not.toBe('partial_close')
+        }
+      }
+    }
+  })
+
   it('different personalities produce different play counts', () => {
     const prices = makePriceBuffer([100, 101, 102, 103, 104])
     const playCounts: number[] = []

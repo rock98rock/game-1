@@ -1,10 +1,12 @@
-import type { Direction, MatchResult, OpenPlay, PlayResult, PricePoint } from '../game/types'
+import type { Direction, MatchResult, OpenPlay, PlayResult, PositionEntry, PricePoint } from '../game/types'
 
 export interface GameEvents {
   'charge:start': { direction: Direction }
   'charge:cancel': undefined
   'play:enter': OpenPlay
   'play:close': PlayResult
+  'play:addon': PositionEntry
+  'play:partial_close': PlayResult
   'chart:tick': PricePoint
   'bot:enter': { botName: string; direction: Direction; sizePercent: number }
   'bot:close': { botName: string }

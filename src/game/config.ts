@@ -9,6 +9,7 @@ export const GAME_CONFIG = {
   CHART_PRICE_START: 100,
   SHAKE_THRESHOLD_PERCENT: 0.15,
   PNL_LEVERAGE: 3,
+  MAX_POSITION_ENTRIES: 20,
 } as const
 
 export const BOT_CONFIG = {
@@ -63,6 +64,9 @@ export interface BotPersonality {
   readonly minPlays: number
   readonly maxPlays: number
   readonly trendFollowRate: number
+  readonly addonRate: number
+  readonly partialCloseRate: number
+  readonly addonSizingWeights: readonly number[]
 }
 
 export const BOT_PERSONALITIES: readonly BotPersonality[] = [
@@ -76,6 +80,9 @@ export const BOT_PERSONALITIES: readonly BotPersonality[] = [
     cooldownMinMs: 500, cooldownMaxMs: 2000,
     minPlays: 16, maxPlays: 24,
     trendFollowRate: 0.70,
+    addonRate: 0.35,
+    partialCloseRate: 0.15,
+    addonSizingWeights: [0.15, 0.20, 0.25, 0.30],
   },
   {
     name: 'Sage',
@@ -87,6 +94,9 @@ export const BOT_PERSONALITIES: readonly BotPersonality[] = [
     cooldownMinMs: 1500, cooldownMaxMs: 4000,
     minPlays: 10, maxPlays: 16,
     trendFollowRate: 0.88,
+    addonRate: 0.20,
+    partialCloseRate: 0.30,
+    addonSizingWeights: [0.05, 0.10, 0.15],
   },
   {
     name: 'Nova',
@@ -98,6 +108,9 @@ export const BOT_PERSONALITIES: readonly BotPersonality[] = [
     cooldownMinMs: 1000, cooldownMaxMs: 2500,
     minPlays: 12, maxPlays: 22,
     trendFollowRate: 0.75,
+    addonRate: 0.25,
+    partialCloseRate: 0.20,
+    addonSizingWeights: [0.10, 0.15, 0.20],
   },
 ]
 

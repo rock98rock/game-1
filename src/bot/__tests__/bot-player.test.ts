@@ -170,4 +170,69 @@ describe('BotPlayer', () => {
     const bot = new BotPlayer(42, TEST_PERSONALITY)
     expect(bot.getLivePnL(100)).toBe(0)
   })
+
+  // --- TRADER mode tests ---
+
+  it('TRADER mode: enters plays via PositionManager', () => {
+    const bot = new BotPlayer(42, TEST_PERSONALITY, 'TRADER')
+    const prices = [100, 101, 102, 103, 104]
+
+    let entered = false
+    for (let t = 0; t < 60000 && !entered; t += 500) {
+      bot.update(500, prices, t)
+      if (bot.hasOpenPlay()) entered = true
+    }
+
+    expect(entered).toBe(true)
+    expect(bot.getBankroll()).toBe(GAME_CONFIG.STARTING_BANKROLL)
+  })
+
+  it('TRADER mode: handles addon actions', () => {
+    let foundAddon = false
+    for (let seed = 0; seed < 200 && !foundAddon; seed++) {
+      const traderBot = new BotPlayer(seed, TEST_PERSONALITY, 'TRADER')
+      let inPlay = false
+      for (let t = 0; t < 180000; t += 500) {
+        // Rising prices after entry for profitability
+        const basePrice = inPlay ? 100 + (t / 500) * 0.3 : 100
+        const prices = [basePrice - 2, basePrice - 1, basePrice - 0.5, basePrice - 0.2, basePrice]
+        const action = traderBot.update(500, prices, t)
+        if (action && action.type === 'enter') inPlay = true
+        if (action && (action.type === 'close' || action.type === 'partial_close')) inPlay = false
+        if (action && action.type === 'addon') {
+          foundAddon = true
+          break
+        }
+      }
+    }
+    expect(foundAddon).toBe(true)
+  })
+
+  it('TRADER mode: forceClose closes entire position', () => {
+    const bot = new BotPlayer(42, TEST_PERSONALITY, 'TRADER')
+    const prices = [100, 101, 102, 103, 104]
+
+    for (let t = 0; t < 60000; t += 500) {
+      bot.update(500, prices, t)
+      if (bot.hasOpenPlay()) break
+    }
+
+    expect(bot.hasOpenPlay()).toBe(true)
+    const result = bot.forceClose(105, 60000)
+    expect(result).not.toBeNull()
+    expect(bot.hasOpenPlay()).toBe(false)
+  })
+
+  it('TRADER mode: reset restores initial state', () => {
+    const bot = new BotPlayer(42, TEST_PERSONALITY, 'TRADER')
+    const prices = [100, 101, 102, 103, 104]
+
+    for (let t = 0; t < 60000; t += 500) {
+      bot.update(500, prices, t)
+    }
+
+    bot.reset(42)
+    expect(bot.getBankroll()).toBe(GAME_CONFIG.STARTING_BANKROLL)
+    expect(bot.hasOpenPlay()).toBe(false)
+  })
 })

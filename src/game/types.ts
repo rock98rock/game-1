@@ -1,6 +1,10 @@
 export type Direction = 1 | -1
 
-export type PlayState = 'IDLE' | 'CHARGING' | 'PLAY_OPEN'
+export type PlayMode = 'ONE_SHOT' | 'TRADER'
+
+export type PlayState = 'IDLE' | 'CHARGING' | 'PLAY_OPEN' | 'CHARGING_ADDON' | 'CHARGING_CLOSE'
+
+export type ChargeAction = 'enter' | 'addon' | 'partial_close'
 
 export type MatchState = 'PRE_MATCH' | 'PLAYING' | 'MATCH_END' | 'RESULT'
 
@@ -32,15 +36,33 @@ export interface ChargeState {
   readonly absoluteSize: number
 }
 
+export interface PositionEntry {
+  readonly direction: Direction
+  readonly sizeCoins: number
+  readonly entryPrice: number
+  readonly entryTime: number
+}
+
+export interface OpenPosition {
+  readonly direction: Direction
+  readonly entries: readonly PositionEntry[]
+  readonly totalSize: number
+  readonly weightedAvgPrice: number
+}
+
 /** Internal BotAI decision — no PlayResult yet */
 export type BotAIAction =
   | { type: 'enter'; direction: Direction; sizePercent: number }
   | { type: 'close' }
+  | { type: 'addon'; sizePercent: number }
+  | { type: 'partial_close'; percent: number }
 
 /** Enriched action returned by BotPlayer — close includes PlayResult */
 export type BotAction =
   | { type: 'enter'; direction: Direction; sizePercent: number }
   | { type: 'close'; result: PlayResult }
+  | { type: 'addon'; sizePercent: number }
+  | { type: 'partial_close'; result: PlayResult }
 
 export type StyleBadge = 'Shark' | 'Grinder' | 'Degen' | 'Turtle'
 
