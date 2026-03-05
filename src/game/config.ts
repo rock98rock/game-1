@@ -8,7 +8,7 @@ export const GAME_CONFIG = {
   CHART_MAX_POINTS: 300,
   CHART_PRICE_START: 100,
   SHAKE_THRESHOLD_PERCENT: 0.15,
-  PNL_LEVERAGE: 10,
+  PNL_LEVERAGE: 3,
 } as const
 
 export const BOT_CONFIG = {
@@ -129,6 +129,23 @@ export const RUBBER_BAND_CONFIG = {
     { gap: 1.00, multiplier: 2.5 },
   ],
 } as const
+
+export const GARCH_CONFIG = {
+  OMEGA: 0.000004,           // long-run variance floor
+  ALPHA: 0.08,               // shock reactivity
+  BETA: 0.85,                // persistence (alpha + beta = 0.93)
+
+  JUMP_LAMBDA: 0.004,        // jumps per tick (~1 per 250 ticks ≈ 2 min)
+  JUMP_MEAN: 0,              // symmetric jumps
+  JUMP_VOL: 0.012,           // ~1.2% spike
+
+  MOMENTUM_DECAY: 0.92,      // base decay (signal strength adds +0.04 max)
+  MOMENTUM_SCALE: 0.30,      // noise → momentum input scale
+  MEAN_REV_SPEED: 0.0008,    // OU pull speed in log space
+} as const
+
+export const ZOOM_LEVELS = [40, 70, 140] as const
+export const DEFAULT_ZOOM_INDEX = 1
 
 export const MARKET_STRUCTURE_CONFIG = {
   SWING_THRESHOLD: 0.005,

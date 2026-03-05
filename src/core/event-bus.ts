@@ -9,6 +9,7 @@ export interface GameEvents {
   'bot:enter': { botName: string; direction: Direction; sizePercent: number }
   'bot:close': { botName: string }
   'bot:close:result': { botName: string; pnl: number; sizePercent: number }
+  'chart:burst': { multiplier: number; durationTicks: number }
   'match:end': MatchResult
 }
 

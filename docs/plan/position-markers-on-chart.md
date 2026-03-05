@@ -7,7 +7,7 @@ stage: pre-production
 date: 2026-03-04
 tags: [project, gaming, scalpr, ui, chart, position-markers, volatility, garch, phase-3.5]
 ---
-
+c
 # Position Markers + Chart Volatility Fix
 
 > Two features in one pass: (A) show player position execution on the chart (scrolling entry, P&L fill, fading exit markers), and (B) replace the core noise engine with GARCH+Jump Diffusion for realistic volatility from tick 1. Plus move chart zoom to Phase 4.5.
@@ -251,7 +251,7 @@ interface ExitMarkerData {
 ## Part C: Chart Zoom → Phase 4.5
 
 Documentation change to `docs/plan/MVP-Scope.md`:
-- Move "Chart zoom — 3 levels via +/- buttons" from MUST-HAVE #31 to new Phase 4.5
+- Move "Chart zoom — 3 levels via +/- butons" from MUST-HAVE #31 to new Phase 4.5
 - Rationale: zoom is more valuable after Phase 4 adds S/R levels and market structure patterns
 
 ---
@@ -259,7 +259,7 @@ Documentation change to `docs/plan/MVP-Scope.md`:
 ## Implementation Order
 
 ```
-1. GARCH + Jump Diffusion in chart-generator.ts
+[DONE] 1. GARCH + Jump Diffusion in chart-generator.ts
    ├── Add Box-Muller helper
    ├── Replace noise generation
    ├── Replace vol clustering with GARCH(1,1)
@@ -267,22 +267,22 @@ Documentation change to `docs/plan/MVP-Scope.md`:
    ├── Switch to log-return price updates
    └── Update config.ts with GARCH_CONFIG
 
-2. Update chart-generator tests
+[DONE] 2. Update chart-generator tests
    └── Verify GARCH behavior, jump distribution, seed determinism
 
-3. ChartRenderer: add timeToScreenX, restructure masked container
+[DONE] 3. ChartRenderer: add timeToScreenX, restructure masked container
    ↓ (all markers depend on this)
 
-4. EntryMarker: rework to time-based scrolling + horizontal price line
+[DONE] 4. EntryMarker: rework to time-based scrolling + horizontal price line
    ↓ (PnlFill needs entry position)
 
-5. PnlFill: green/red shading
+[DONE] 5. PnlFill: green/red shading
 
-6. ExitMarkerPool: fading exit dots
+[DONE] 6. ExitMarkerPool: fading exit dots
 
-7. GameplayScreen: wire everything together
+[DONE] 7. GameplayScreen: wire everything together
 
-8. MVP-Scope.md: move chart zoom to Phase 4.5
+[DONE] 8. MVP-Scope.md: move chart zoom to Phase 4.5
 ```
 
 Steps 5 and 6 can be built in parallel. Steps 1-2 (chart engine) are independent of steps 3-7 (markers) and could be verified separately.

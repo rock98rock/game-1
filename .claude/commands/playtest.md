@@ -4,7 +4,7 @@ description: Pre-flight checks + launch game for playtesting in browser
 
 # Playtest
 
-Launch Voltik for playtesting with pre-flight checks.
+Launch Scalpr for playtesting with pre-flight checks.
 
 ## Your Task
 
@@ -19,16 +19,16 @@ If TypeScript errors exist, report them and stop. Say "Fix these first, or run `
 ### 2. Launch Dev Server
 Check if already running:
 ```bash
-tmux has-session -t voltik 2>/dev/null && echo "RUNNING" || echo "NOT RUNNING"
+tmux has-session -t scalpr 2>/dev/null && echo "RUNNING" || echo "NOT RUNNING"
 ```
 
 If not running:
 ```bash
-tmux new-session -d -s voltik "cd $(pwd) && npm run dev"
+tmux new-session -d -s scalpr "cd $(pwd) && npm run dev"
 ```
 Wait 2 seconds, then verify it started:
 ```bash
-tmux capture-pane -t voltik -p | tail -5
+tmux capture-pane -t scalpr -p | tail -5
 ```
 
 ### 3. Report
@@ -37,7 +37,7 @@ tmux capture-pane -t voltik -p | tail -5
 ## Playtest Ready
 
 **URL:** http://localhost:5173
-**Server:** Running in tmux session `voltik`
+**Server:** Running in tmux session `scalpr`
 
 ### Quick Test Checklist
 - [ ] Chart renders and animates continuously
@@ -51,9 +51,9 @@ tmux capture-pane -t voltik -p | tail -5
 - [ ] Match end reveals bankrolls
 
 ### Useful Commands
-- Attach to server logs: `tmux attach -t voltik`
+- Attach to server logs: `tmux attach -t scalpr`
 - Chrome mobile emulation: Cmd+Shift+M
-- Kill server: `tmux kill-session -t voltik`
+- Kill server: `tmux kill-session -t scalpr`
 
 ### After Playtesting
 Run `/verify` to check for issues, or `/commit` when satisfied.

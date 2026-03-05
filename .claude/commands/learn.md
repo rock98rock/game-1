@@ -29,7 +29,7 @@ Create a note at `~/.claude/skills/learned/[pattern-name].md`:
 # [Descriptive Pattern Name]
 
 **Extracted:** YYYY-MM-DD
-**Context:** Voltik — [which system this applies to]
+**Context:** Scalpr — [which system this applies to]
 
 ## Problem
 [What problem this solves — be specific]

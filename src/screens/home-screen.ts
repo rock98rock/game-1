@@ -7,6 +7,7 @@ import {
   CAPTION_STYLE,
 } from '../ui/styles/typography'
 import { BorderedButton } from '../ui/components/bordered-button'
+import { createMatchHistory } from '../game/match-history'
 
 export class HomeScreen implements IScreen {
   readonly view = new Container()
@@ -18,6 +19,7 @@ export class HomeScreen implements IScreen {
   private statsText: Text
 
   private onPlay: (() => void) | null = null
+  private onTutorial: (() => void) | null = null
 
   constructor() {
     this.logo = new Text({
@@ -42,9 +44,9 @@ export class HomeScreen implements IScreen {
     this.tutorialButton = new BorderedButton({
       text: 'TUTORIAL',
       width: 240,
-      color: COLORS.MUTED_GRAY,
-      dimmed: true,
+      color: COLORS.ELECTRIC_BLUE,
     })
+    this.tutorialButton.on('pointerdown', () => this.onTutorial?.())
 
     this.statsText = new Text({
       text: 'Wins: 0  |  Games: 0',
@@ -65,6 +67,10 @@ export class HomeScreen implements IScreen {
     this.onPlay = callback
   }
 
+  setOnTutorial(callback: () => void): void {
+    this.onTutorial = callback
+  }
+
   resize(width: number, height: number): void {
     const cx = width / 2
 
@@ -77,12 +83,19 @@ export class HomeScreen implements IScreen {
     this.statsText.position.set(cx, height * 0.85)
   }
 
+  onEnter(): void {
+    // Refresh stats from localStorage — picks up results from last match
+    const stats = createMatchHistory().getStats()
+    this.statsText.text = `Wins: ${stats.wins}  |  Games: ${stats.games}`
+  }
+
   update(_dt: number): void {
     // No per-frame updates needed on home screen
   }
 
   destroy(): void {
     this.playButton.removeAllListeners()
+    this.tutorialButton.removeAllListeners()
     this.view.destroy({ children: true })
   }
 }

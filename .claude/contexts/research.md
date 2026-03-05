@@ -1,4 +1,4 @@
-# Research Context — Voltik
+# Research Context — Scalpr
 
 Mode: Exploration, investigation, learning
 Focus: Understanding before acting

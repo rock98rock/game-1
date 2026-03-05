@@ -46,7 +46,7 @@ New errors:       0 (should always be zero)
 Next steps: [suggestions for unresolved issues]
 ```
 
-## Voltik-Specific Recovery
+## Scalpr-Specific Recovery
 
 ```bash
 # Clear Vite cache

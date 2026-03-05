@@ -186,4 +186,10 @@ describe('Game Balance', () => {
 
 ## After TDD
 
-Say: "Tests green. Run `/verify` for full quality check, or `/implement` to continue with next task."
+1. **Update the plan file** if this TDD work corresponds to a plan task:
+   - Read the active plan in `docs/plan/`
+   - If the module/feature you just TDD'd maps to a task in the plan, add `[DONE]` to that task heading
+   - Example: TDD for `sound-manager.ts` → mark `### [DONE] Task 3: Sound Manager`
+   - If TDD was for a sub-component that doesn't complete the full task, don't mark it done yet
+
+2. Say: "Tests green. Run `/verify` for full quality check, or `/implement` to continue with next task."

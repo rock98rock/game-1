@@ -289,7 +289,7 @@ this.hud.updateLeaderboard([
 
 ---
 
-### Task 1: Volatility burst events in chart generator
+### [DONE] Task 1: Volatility burst events in chart generator
 **Files:**
 - `src/game/config.ts` — add `VOLATILITY` constants
 - `src/game/chart-generator.ts` — add burst state machine + multiplier
@@ -330,7 +330,7 @@ getBurstState(): { active: boolean; multiplier: number }
 
 ---
 
-### Task 2: Extend event bus
+### [DONE] Task 2: Extend event bus
 **File:** `src/core/event-bus.ts`
 
 **New events:**
@@ -347,7 +347,7 @@ Note: `bot:enter` already carries `sizePercent` — filter `> 0.30` in listeners
 
 ---
 
-### Task 3A: Audio foundation — tone configs + heartbeat loop
+### [DONE] Task 3A: Audio foundation — tone configs + heartbeat loop
 **Files:**
 - `src/audio/dev-tones.ts` — add new tone configurations + AudioContext scheduling
 - `src/audio/sound-manager.ts` — add SoundId types, `playLoop()`/`stopLoop()`/`setLoopRate()`
@@ -362,7 +362,7 @@ bot_close_win, big_loss, allin_drone, time_slam
 
 ---
 
-### Task 3B: GameAudioController — wire all audio events
+### [DONE] Task 3B: GameAudioController — wire all audio events
 **Files:**
 - `src/audio/game-audio-controller.ts` — NEW
 - `src/screens/gameplay-screen.ts` — instantiate, remove direct audio wiring
@@ -372,7 +372,7 @@ Exposes `setHeartbeatIntensity(normalizedPnl)` for ticker-driven updates.
 
 ---
 
-### Task 4: Bot drama notifications
+### [DONE] Task 4: Bot drama notifications
 **Files:**
 - `src/ui/bot-drama.ts` — NEW component
 - `src/screens/gameplay-screen.ts` — add to view, wire events
@@ -394,14 +394,14 @@ Exposes `setHeartbeatIntensity(normalizedPnl)` for ticker-driven updates.
 
 ---
 
-### Task 5: P&L visual amplification
+### [DONE] Task 5: P&L visual amplification
 **Files:** `src/ui/active-play-hud.ts`
 
 Same as before — threshold pulses, per-frame shake, magnitude scaling.
 
 ---
 
-### Task 6: Chart visual burst feedback
+### [DONE] Task 6: Chart visual burst feedback
 **Files:** `src/ui/chart-renderer.ts`
 
 - `setBurstActive(active: boolean)`

@@ -12,6 +12,8 @@ You are helping plan a business idea, project, or initiative. Before creating an
 
 **Ask first, plan second.** Never assume. Never skip questions. The quality of the plan depends entirely on the quality of discovery.
 
+**CRITICAL**: Do NOT use `EnterPlanMode` during this skill. This skill manages its own phased workflow — Claude's native plan mode would interrupt it. Stay in normal mode throughout all phases.
+
 ---
 
 ## Phase 1: Initial Capture & Codebase Exploration
@@ -22,7 +24,7 @@ Input: $ARGUMENTS
 
 **Actions**:
 1. Read any related notes in the vault (`01-Ideas/`, `02-Research/`, `04-Projects/`)
-2. **Launch 2-3 `feature-dev:code-explorer` agents in parallel** to deeply understand the relevant codebase. Each agent should:
+2. **Launch 2-3 `Explore` agents in parallel** (subagent_type: `Explore`) to deeply understand the relevant codebase. Each agent should:
    - Trace through the code comprehensively, focusing on abstractions, architecture, and flow of control
    - Target a different aspect (e.g., similar features, high-level architecture, data flow, UI patterns)
    - Return a list of 5-10 key files to read
@@ -167,19 +169,19 @@ Input: $ARGUMENTS
 **Goal**: Validate the plan's technical feasibility and architecture with the game-architect agent
 
 **Actions**:
-1. **Launch a `game-architect` agent** (subagent_type: `feature-dev:code-architect`, model: `opus`) to review the plan. Provide it with:
+1. **Launch a `game-architect` agent** (subagent_type: `game-architect`, model: `opus`) to review the plan. Provide it with:
    - The full plan created in Phase 4
    - The feature/system being planned
    - Any relevant codebase context from Phase 1 exploration
 
    **Agent prompt template**:
    ```
-   Review this plan for the Voltik game project. Analyze:
+   Review this plan for the Scalpr game project. Analyze:
    1. Architecture — Does the component structure and data flow make sense for a PixiJS v8 game targeting 60fps mobile?
    2. System design — Are interfaces between systems clean? Are state transitions explicit?
    3. Performance risks — Any hot path concerns, object creation in loops, unbounded buffers?
    4. Implementation order — Is the build sequence correct? Are dependencies respected?
-   5. Red flags — Anything that violates Voltik's architecture patterns (logic/render separation, seedable PRNG, object pooling)?
+   5. Red flags — Anything that violates Scalpr's architecture patterns (logic/render separation, seedable PRNG, object pooling)?
 
    Plan:
    <paste plan content>

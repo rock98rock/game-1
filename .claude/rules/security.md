@@ -7,7 +7,7 @@ alwaysApply: true
 
 ## Client-Side Game Security
 
-Voltik is a client-side game — all game logic runs in the browser. Security priorities:
+Scalpr is a client-side game — all game logic runs in the browser. Security priorities:
 
 1. **No hardcoded secrets** — API keys, tokens, or credentials never in source code
 2. **Input sanitization** — Validate all external data (future: multiplayer, leaderboards)

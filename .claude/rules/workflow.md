@@ -3,7 +3,7 @@ description: "Development workflow: how commands connect from planning to shippi
 alwaysApply: true
 ---
 
-# Voltik Development Workflow
+# Scalpr Development Workflow
 
 ## The Pipeline
 

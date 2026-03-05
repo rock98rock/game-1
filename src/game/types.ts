@@ -68,3 +68,9 @@ export interface MatchResult {
   readonly playerRank: number
   readonly durationMs: number
 }
+
+export interface MatchHistoryEntry {
+  readonly won: boolean
+  readonly marginPercent: number
+  readonly timestamp: number
+}

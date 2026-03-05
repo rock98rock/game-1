@@ -108,12 +108,12 @@ export class TouchZones extends Container {
   /** Update visual state based on play state machine */
   updateState(state: PlayState): void {
     if (state === 'PLAY_OPEN') {
-      // Dim both zones when play is open
-      this.downZone.alpha = 0.3
-      this.upZone.alpha = 0.3
+      // Hide completely when play is open — bottom panel shows ActivePlayHud instead
+      this.visible = false
       this.downZone.eventMode = 'none'
       this.upZone.eventMode = 'none'
     } else {
+      this.visible = true
       this.downZone.alpha = 1
       this.upZone.alpha = 1
       this.downZone.eventMode = 'static'
@@ -193,6 +193,25 @@ export class TouchZones extends Container {
     if (this.activeDirection !== null) {
       this.activeDirection = null
       this.events.onChargeCancel()
+    }
+  }
+
+  /** Disable touch zones completely (match end) */
+  disable(): void {
+    this.visible = false
+    this.downZone.eventMode = 'none'
+    this.upZone.eventMode = 'none'
+  }
+
+  /** Get world-space bounds of a zone for tutorial highlight cutout */
+  getZoneBounds(direction: Direction): { x: number; y: number; width: number; height: number } {
+    const zone = direction === -1 ? this.downZone : this.upZone
+    const worldPos = zone.toGlobal({ x: 0, y: 0 })
+    return {
+      x: worldPos.x,
+      y: worldPos.y,
+      width: this.zoneWidth,
+      height: this.zoneHeight,
     }
   }
 

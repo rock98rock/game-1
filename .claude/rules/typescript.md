@@ -6,7 +6,7 @@ description: "TypeScript patterns: strict typing, imports, game-specific convent
 alwaysApply: false
 ---
 
-# TypeScript Rules for Voltik
+# TypeScript Rules for Scalpr
 
 ## Strict Typing
 

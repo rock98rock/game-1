@@ -4,9 +4,17 @@ import { ScreenManager } from './core/screen-manager'
 import { HomeScreen } from './screens/home-screen'
 import { GameplayScreen } from './screens/gameplay-screen'
 import { MatchResultScreen } from './screens/match-result-screen'
+import { TutorialOverlay } from './screens/tutorial-overlay'
 import type { MatchResult } from './game/types'
 
+const TUTORIAL_COMPLETE_KEY = 'scalpr_tutorial_complete'
+
 async function boot() {
+  // Prevent iOS pinch/gesture zoom on the entire page
+  document.addEventListener('gesturestart', (e) => e.preventDefault())
+  document.addEventListener('gesturechange', (e) => e.preventDefault())
+  document.addEventListener('gestureend', (e) => e.preventDefault())
+
   const app = new Application()
 
   await app.init({
@@ -24,13 +32,47 @@ async function boot() {
   function showHome() {
     const home = new HomeScreen()
     home.setOnPlay(() => showGameplay())
+    home.setOnTutorial(() => showTutorial())
     screenManager.changeScreen(home)
   }
 
   function showGameplay() {
-    const gameplay = new GameplayScreen()
+    const gameplay = new GameplayScreen(undefined, screenManager.gameLayer)
     gameplay.setOnMatchEnd((result) => showResult(result))
     screenManager.changeScreen(gameplay)
+  }
+
+  function showTutorial() {
+    const gameplay = new GameplayScreen(undefined, screenManager.gameLayer)
+    screenManager.changeScreen(gameplay)
+
+    const overlay = new TutorialOverlay({
+      touchZones: gameplay.getTouchZones(),
+      activePlayHud: gameplay.getActivePlayHud(),
+      chartGen: gameplay.getChartGen(),
+      overlayLayer: screenManager.overlayLayer,
+      onComplete: () => {
+        localStorage.setItem(TUTORIAL_COMPLETE_KEY, 'true')
+        showHome()
+      },
+    })
+
+    screenManager.overlayLayer.addChild(overlay.view)
+    overlay.resize(app.screen.width, app.screen.height)
+
+    // Update overlay each frame via gameplay screen ticker
+    const tickerFn = (ticker: { deltaTime: number }) => {
+      const dtMs = (ticker.deltaTime / 60) * 1000
+      overlay.update(dtMs)
+    }
+    app.ticker.add(tickerFn)
+
+    // Clean up ticker when overlay is destroyed
+    const origDestroy = overlay.destroy.bind(overlay)
+    overlay.destroy = () => {
+      app.ticker.remove(tickerFn)
+      origDestroy()
+    }
   }
 
   function showResult(result: MatchResult) {
@@ -42,7 +84,12 @@ async function boot() {
     screenManager.changeScreen(resultScreen)
   }
 
-  showHome()
+  // First-launch: auto-trigger tutorial
+  if (!localStorage.getItem(TUTORIAL_COMPLETE_KEY)) {
+    showTutorial()
+  } else {
+    showHome()
+  }
 }
 
 boot()

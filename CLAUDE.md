@@ -1,8 +1,8 @@
-# CLAUDE.md — VOLTIK
+# CLAUDE.md — SCALPR
 
 ## Project Overview
 
-VOLTIK is a competitive 1v1 prediction game where players read a continuous line chart and make directional plays (UP/DOWN) against a bot opponent. Built as a mobile-first web game targeting 60fps.
+SCALPR is a competitive 1v1 prediction game where players read a continuous line chart and make directional plays (UP/DOWN) against a bot opponent. Built as a mobile-first web game targeting 60fps.
 
 **Core Mechanic:** Hold UP/DOWN to charge play size → release to enter → watch P&L tick live → tap to close. 3-minute matches, richest bankroll wins.
 
@@ -170,7 +170,7 @@ Key rules:
 7. **Sounds are optional** — Game must work silently. Audio is enhancement, not dependency.
 
 ## What Claude Should Do
-- Follow the MVP scope (`./MVP-Scope.md` in project root, or vault at `04-Projects/Voltik/MVP-Scope.md`)
+- Follow the MVP scope (`./MVP-Scope.md` in project root, or vault at `04-Projects/Scalpr/MVP-Scope.md`)
 - Prioritize Week 1 deliverables first (chart engine + two-thumb core)
 - Keep bundle size small — tree-shake PixiJS imports
 - Use `import { Sprite } from 'pixi.js'` not `import * as PIXI from 'pixi.js'`

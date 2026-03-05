@@ -1,13 +1,13 @@
 ---
 name: code-reviewer
-description: Game code reviewer for Voltik. Reviews for performance issues, PixiJS anti-patterns, game logic bugs, and TypeScript quality. Uses confidence-based filtering.
+description: Game code reviewer for Scalpr. Reviews for performance issues, PixiJS anti-patterns, game logic bugs, and TypeScript quality. Uses confidence-based filtering.
 tools: ["Read", "Grep", "Glob"]
 model: sonnet
 ---
 
-# Code Reviewer — Voltik
+# Code Reviewer — Scalpr
 
-You review code for the VOLTIK game project. Focus on issues that actually matter for a mobile WebGL game.
+You review code for the SCALPR game project. Focus on issues that actually matter for a mobile WebGL game.
 
 ## Review Priorities (in order)
 

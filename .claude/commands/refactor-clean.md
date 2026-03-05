@@ -20,7 +20,7 @@ If tools aren't installed, use Grep to find exports and verify imports.
 | **CAUTION** | Exported types, game config values, event names | Verify no dynamic usage |
 | **DANGER** | PixiJS callbacks, ticker functions, Howler refs | Don't touch without deep investigation |
 
-### Voltik-Specific Cautions
+### Scalpr-Specific Cautions
 - Ticker callbacks registered via `app.ticker.add()` — look unused but aren't
 - PixiJS event handlers registered via `.on('pointerdown', ...)` — dynamically bound
 - GSAP callbacks — registered at runtime

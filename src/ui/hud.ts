@@ -108,14 +108,18 @@ export class Hud extends Container {
 
     for (let i = 0; i < LEADERBOARD_ROWS; i++) {
       const row = this.rows[i]!
-      const y = i * LEADERBOARD_ROW_HEIGHT + LEADERBOARD_ROW_HEIGHT / 2
+      const cy = LEADERBOARD_ROW_HEIGHT / 2
 
-      row.rankText.position.set(HUD_PADDING, y)
-      row.nameText.position.set(HUD_PADDING + 20, y)
-      row.valueText.position.set(width - HUD_PADDING, y)
+      // Position container at the row's natural y offset
+      row.container.position.set(0, i * LEADERBOARD_ROW_HEIGHT)
+
+      // Position children at fixed y within their container
+      row.rankText.position.set(HUD_PADDING, cy)
+      row.nameText.position.set(HUD_PADDING + 20, cy)
+      row.valueText.position.set(width - HUD_PADDING, cy)
 
       // Bar position: after name area, before value
-      row.bar.position.set(HUD_PADDING + 60, y - 6)
+      row.bar.position.set(HUD_PADDING + 60, cy - 6)
       row.barFullWidth = barMaxWidth
 
       // Draw full-width bar once — drive appearance via tint + scaleX

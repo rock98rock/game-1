@@ -4,7 +4,7 @@ description: Execute the next pending task from the plan — the core coding wor
 
 # Implement
 
-Execute implementation tasks for Voltik.
+Execute implementation tasks for Scalpr.
 
 ## Your Task
 
@@ -22,8 +22,28 @@ Execute implementation tasks for Voltik.
    - `npm run typecheck` — must pass
    - Scan your changes against the code-reviewer checklist mentally
 7. Mark the task `completed` with TaskUpdate
-8. Run TaskList again — if more tasks are unblocked, ask:
+8. **Update the plan file** — see Plan Progress Tracking below
+9. Run TaskList again — if more tasks are unblocked, ask:
    > "Task [name] done. Next up: [next task name]. Continue?"
+
+## Plan Progress Tracking
+
+After completing a task, update the active plan file in `docs/plan/` to reflect progress:
+
+1. **Find the active plan:** Read the most recent `.md` file in `docs/plan/`
+2. **Mark the completed task:** Change the task heading or add a status marker:
+   - Add `[DONE]` prefix to the task heading: `### Task N: Name` → `### [DONE] Task N: Name`
+   - If the task heading already has `[DONE]`, skip
+3. **Update the plan status line** at the top if all tasks are complete:
+   - Change `> **Status:** Approved` → `> **Status:** Complete`
+4. **Keep it minimal** — don't rewrite task content, just mark status
+
+Example:
+```markdown
+### [DONE] Task 1: Stage Layer Split    ← completed
+### [DONE] Task 2: IScreen.onEnter()    ← completed
+### Task 3: Sound Manager               ← next up
+```
 
 ## Rules
 

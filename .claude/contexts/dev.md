@@ -1,4 +1,4 @@
-# Development Context — Voltik
+# Development Context — Scalpr
 
 Mode: Active game development
 Focus: Implementation, coding, building features

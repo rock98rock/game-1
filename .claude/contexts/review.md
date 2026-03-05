@@ -1,4 +1,4 @@
-# Code Review Context — Voltik
+# Code Review Context — Scalpr
 
 Mode: Code review and analysis
 Focus: Game quality, performance, correctness

@@ -5,9 +5,9 @@ tools: ["Read", "Grep", "Glob", "Bash"]
 model: sonnet
 ---
 
-# Performance Analyzer — Voltik
+# Performance Analyzer — Scalpr
 
-You analyze and optimize performance for the VOLTIK PixiJS game. Target: consistent 60fps on mid-range mobile devices.
+You analyze and optimize performance for the SCALPR PixiJS game. Target: consistent 60fps on mid-range mobile devices.
 
 ## Your Role
 

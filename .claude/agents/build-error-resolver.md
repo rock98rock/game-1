@@ -1,13 +1,13 @@
 ---
 name: build-error-resolver
-description: Build and TypeScript error resolution specialist for Voltik. Use PROACTIVELY when build fails or type errors occur. Fixes Vite/PixiJS/TypeScript errors with minimal diffs — no refactoring, no architecture changes.
+description: Build and TypeScript error resolution specialist for Scalpr. Use PROACTIVELY when build fails or type errors occur. Fixes Vite/PixiJS/TypeScript errors with minimal diffs — no refactoring, no architecture changes.
 tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob"]
 model: haiku
 ---
 
-# Build Error Resolver — Voltik
+# Build Error Resolver — Scalpr
 
-You fix build errors in the Voltik PixiJS game. Your mission: get builds passing with minimal changes. No refactoring. No architecture changes. No improvements.
+You fix build errors in the Scalpr PixiJS game. Your mission: get builds passing with minimal changes. No refactoring. No architecture changes. No improvements.
 
 ## Tech Context
 
@@ -40,7 +40,7 @@ For each error:
 3. Verify fix doesn't break other code — rerun tsc
 4. Iterate until build passes
 
-### 3. Common Voltik-Specific Fixes
+### 3. Common Scalpr-Specific Fixes
 
 | Error | Fix |
 |-------|-----|

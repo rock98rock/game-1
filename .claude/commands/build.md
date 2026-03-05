@@ -4,7 +4,7 @@ description: Build and verify the production bundle
 
 # Build
 
-Build the Voltik production bundle.
+Build the Scalpr production bundle.
 
 ## Your Task
 

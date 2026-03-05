@@ -3,6 +3,7 @@ import type { ChargeState } from '../game/types'
 import { COLORS } from './styles/colors'
 import { MONO_STYLE, CAPTION_STYLE } from './styles/typography'
 import { formatCoins, formatPercent } from '../utils/formatters'
+import { detectThresholdCrossing, triggerHaptic } from '../utils/haptics'
 
 const BAR_HEIGHT = 32
 const BAR_BORDER_RADIUS = 6
@@ -17,6 +18,7 @@ export class ChargeBar extends Container {
 
   // Throttle text updates
   private _lastText = ''
+  private _lastThreshold = 0
 
   constructor() {
     super()
@@ -52,6 +54,13 @@ export class ChargeBar extends Container {
   }
 
   update(charge: ChargeState): void {
+    // Haptic feedback on threshold crossing
+    const crossed = detectThresholdCrossing(this._lastThreshold, charge.threshold)
+    if (crossed !== null) {
+      triggerHaptic(crossed)
+    }
+    this._lastThreshold = charge.threshold
+
     // Fill bar
     const fillWidth = Math.max(0, (charge.percent / 100) * this.barWidth)
     this.fill_.clear()
@@ -77,5 +86,6 @@ export class ChargeBar extends Container {
   hide(): void {
     this.visible = false
     this._lastText = ''
+    this._lastThreshold = 0
   }
 }

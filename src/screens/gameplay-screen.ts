@@ -2,7 +2,7 @@ import { Container } from 'pixi.js'
 import gsap from 'gsap'
 import type { IScreen } from '../core/screen-manager'
 import type { BotAction, Direction, MatchResult, ParticipantResult, PlayResult } from '../game/types'
-import { GAME_CONFIG, BOT_PERSONALITIES, PLAYER_COLOR } from '../game/config'
+import { GAME_CONFIG, BOT_PERSONALITIES, PLAYER_COLOR, VOLATILITY, DIFFICULTY_CONFIG, ZOOM_LEVELS } from '../game/config'
 import { ChartGenerator } from '../game/chart-generator'
 import { PlayManager } from '../game/play-manager'
 import { PlayStateMachine } from '../core/play-state-machine'
@@ -15,9 +15,18 @@ import { TouchZones } from '../ui/touch-zones'
 import { ChargeBar } from '../ui/charge-bar'
 import { ActivePlayHud } from '../ui/active-play-hud'
 import { EntryMarker } from '../ui/entry-marker'
+import { PnlFill } from '../ui/pnl-fill'
+import { ExitMarkerPool } from '../ui/exit-marker-pool'
 import { Hud } from '../ui/hud'
 import { soundManager } from '../audio/sound-manager'
+import { GameAudioController } from '../audio/game-audio-controller'
 import { CoinBurst } from '../ui/coin-burst'
+import { BotDrama } from '../ui/bot-drama'
+import { ChartZoomControls } from '../ui/chart-zoom-controls'
+import { createMatchHistory } from '../game/match-history'
+import { calculateDifficulty, applyDifficulty } from '../game/difficulty-manager'
+import { ChartPacer } from '../game/chart-pacer'
+import { RubberBand } from '../game/rubber-band'
 
 /** Layout proportions */
 const HUD_TOTAL_HEIGHT = 100 // timer + 4-row leaderboard
@@ -38,7 +47,11 @@ export class GameplayScreen implements IScreen {
   private chargeBar: ChargeBar
   private activePlayHud: ActivePlayHud
   private entryMarker: EntryMarker
+  private pnlFill: PnlFill
+  private exitMarkerPool: ExitMarkerPool
   private hud: Hud
+  private botDrama: BotDrama
+  private zoomControls: ChartZoomControls
 
   // Charging state — preallocated, no allocs in hot path
   private chargeDirection: Direction = 1
@@ -59,14 +72,22 @@ export class GameplayScreen implements IScreen {
 
   // Preallocated price buffer for bot — reused each frame
   private _botPriceBuffer: number[] = []
+  private _botBankrollBuffer: number[] = []
 
   // Preallocated leaderboard entries — mutated in-place each frame
   private _leaderboardEntries: import('../ui/hud').LeaderboardEntry[] = []
 
-  // Audio event handlers — stored for cleanup
-  private _onAudioEnter = () => soundManager.play('entry')
-  private _onAudioClose = (result: PlayResult) => soundManager.play(result.pnl >= 0 ? 'close_win' : 'close_loss')
-  private _onAudioMatchEnd = () => soundManager.play('match_end')
+  // Burst state tracking — emit event only on transitions
+  private _wasBurstActive = false
+  private _lastHeartbeatIntensity = -1
+
+  // Audio controller — owns all audio event wiring
+  private audioController: GameAudioController
+
+  // Phase 4: Adaptive AI
+  private chartPacer: ChartPacer
+  private rubberBand: RubberBand
+  private matchHistory: ReturnType<typeof createMatchHistory>
 
   // Coin burst particles
   private coinBurst: CoinBurst
@@ -94,8 +115,22 @@ export class GameplayScreen implements IScreen {
     this.playManager = new PlayManager()
     this.stateMachine = new PlayStateMachine()
 
-    // Create 3 bots with different personalities and seeds
-    this.bots = BOT_PERSONALITIES.map((p, i) => new BotPlayer(s + i + 1, p))
+    // Phase 4: Adaptive AI — read match history, calculate difficulty
+    this.matchHistory = createMatchHistory()
+    const history = this.matchHistory.getRecent(DIFFICULTY_CONFIG.HISTORY_SIZE)
+    const difficultyModifier = calculateDifficulty(history)
+
+    // Create 3 bots with difficulty-adjusted personalities
+    this.bots = BOT_PERSONALITIES.map((p, i) => {
+      const adjusted = applyDifficulty(p, difficultyModifier)
+      return new BotPlayer(s + i + 1, adjusted)
+    })
+
+    // Chart pacer (separate from burst system)
+    this.chartPacer = new ChartPacer(s + 100, difficultyModifier)
+
+    // Rubber band (external to chart generator)
+    this.rubberBand = new RubberBand()
 
     // Preallocate leaderboard entries (player + 3 bots)
     this._leaderboardEntries = [
@@ -109,8 +144,14 @@ export class GameplayScreen implements IScreen {
     this.hud = new Hud()
     this.chartRenderer = new ChartRenderer(this.chartGen)
     this.entryMarker = new EntryMarker()
+    this.pnlFill = new PnlFill()
+    this.exitMarkerPool = new ExitMarkerPool()
     this.chargeBar = new ChargeBar()
     this.coinBurst = new CoinBurst()
+    this.botDrama = new BotDrama()
+    this.zoomControls = new ChartZoomControls((levelIndex) => {
+      this.chartRenderer.setVisiblePoints(ZOOM_LEVELS[levelIndex]!)
+    })
     this.activePlayHud = new ActivePlayHud({
       onClose: () => this.closePlay(),
     })
@@ -120,14 +161,20 @@ export class GameplayScreen implements IScreen {
       onChargeCancel: () => this.cancelCharge(),
     })
 
+    // Add PnlFill into chart's masked container (clipped to chart area)
+    this.chartRenderer.maskedContent.addChild(this.pnlFill.view)
+
     // Layer order (bottom to top)
     this.view.addChild(this.hud)
     this.view.addChild(this.chartRenderer)
+    this.view.addChild(this.exitMarkerPool.view)
     this.view.addChild(this.entryMarker)
-    this.view.addChild(this.activePlayHud)
+    this.view.addChild(this.zoomControls)
     this.view.addChild(this.chargeBar)
     this.view.addChild(this.coinBurst.view)
+    this.view.addChild(this.botDrama)
     this.view.addChild(this.touchZones)
+    this.view.addChild(this.activePlayHud) // above touchZones — they share bottom slot
 
     // Listen for state changes to update UI
     this.stateMachine.onStateChange((_from, to) => {
@@ -139,10 +186,8 @@ export class GameplayScreen implements IScreen {
       }
     })
 
-    // Audio observer — wired via eventBus, not called in game logic
-    eventBus.on('play:enter', this._onAudioEnter)
-    eventBus.on('play:close', this._onAudioClose)
-    eventBus.on('match:end', this._onAudioMatchEnd)
+    // Audio controller — handles all audio events centrally
+    this.audioController = new GameAudioController()
 
     // Screen shake on big win
     eventBus.on('play:close', this._onShakeClose)
@@ -167,8 +212,14 @@ export class GameplayScreen implements IScreen {
     this.entryMarker.position.set(0, HUD_TOTAL_HEIGHT)
     this.entryMarker.resize(width, chartHeight)
 
-    this.activePlayHud.position.set(16, HUD_TOTAL_HEIGHT + 16)
-    this.activePlayHud.resize(width - 32, chartHeight - 32)
+    this.exitMarkerPool.view.position.set(0, HUD_TOTAL_HEIGHT)
+
+    // Zoom controls — top-right of chart area
+    this.zoomControls.position.set(width - 48, HUD_TOTAL_HEIGHT + 8)
+
+    // Bot drama notifications — positioned in chart area, vertically centered
+    this.botDrama.position.set(0, HUD_TOTAL_HEIGHT + chartHeight * 0.15)
+    this.botDrama.resize(width)
 
     const chargeBarY = HUD_TOTAL_HEIGHT + chartHeight + CHART_PADDING_BOTTOM
     this.chargeBar.position.set(16, chargeBarY)
@@ -177,10 +228,15 @@ export class GameplayScreen implements IScreen {
     const touchZoneY = height - TOUCH_ZONE_HEIGHT
     this.touchZones.position.set(8, touchZoneY)
     this.touchZones.resize(width - 16, TOUCH_ZONE_HEIGHT - 8)
+
+    // ActivePlayHud shares bottom slot with touch zones
+    this.activePlayHud.position.set(8, touchZoneY)
+    this.activePlayHud.resize(width - 16, TOUCH_ZONE_HEIGHT - 8)
   }
 
   onEnter(): void {
     soundManager.play('chart_ambient')
+    this.audioController.startHeartbeat()
   }
 
   /** Expose internal components for tutorial overlay integration */
@@ -204,9 +260,28 @@ export class GameplayScreen implements IScreen {
     this.remainingSeconds -= dtMs / 1000
     if (this.remainingSeconds < 0) this.remainingSeconds = 0
 
-    // Chart generation
-    this.chartGen.tick(dtMs)
+    // Phase 4: Get pacer signal + rubber band multiplier
+    const signalStrength = this.chartPacer.getSignalStrength(this.matchTime)
+    for (let i = 0; i < this.bots.length; i++) {
+      this._botBankrollBuffer[i] = this.bots[i]!.getBankroll()
+    }
+    this.rubberBand.update(dtMs, this.playManager.getBankroll(), this._botBankrollBuffer)
+    const volatilityMultiplier = this.rubberBand.getMultiplier()
+
+    // Chart generation with adaptive params
+    this.chartGen.tick(dtMs, { signalStrength, volatilityMultiplier })
     this.chartRenderer.update()
+
+    // Burst state — emit event on activation, update chart visuals
+    const burstState = this.chartGen.getBurstState()
+    if (burstState.active && !this._wasBurstActive) {
+      eventBus.emit('chart:burst', {
+        multiplier: burstState.multiplier,
+        durationTicks: VOLATILITY.BURST_DURATION_TICKS,
+      })
+    }
+    this._wasBurstActive = burstState.active
+    this.chartRenderer.setBurstActive(burstState.active)
 
     const currentPrice = this.chartGen.getCurrentPrice()
 
@@ -242,11 +317,28 @@ export class GameplayScreen implements IScreen {
       this.chargeBar.update(charge)
     }
 
-    // Live P&L update
+    // Live P&L update + heartbeat intensity (dead-band throttled)
     if (this.stateMachine.getState() === 'PLAY_OPEN') {
       const pnl = this.playManager.getLivePnL(currentPrice)
       this.activePlayHud.updatePnL(pnl)
+
+      // Position markers track with chart
+      this.entryMarker.updatePosition(this.chartRenderer)
+      this.pnlFill.redraw(this.chartRenderer)
+
+      const bankroll = this.playManager.getBankroll()
+      const intensity = bankroll > 0 ? Math.min(Math.abs(pnl) / (bankroll * 0.3), 1) : 0
+      if (Math.abs(intensity - this._lastHeartbeatIntensity) > 0.02) {
+        this._lastHeartbeatIntensity = intensity
+        this.audioController.setHeartbeatIntensity(intensity)
+      }
+    } else if (this._lastHeartbeatIntensity !== 0) {
+      this._lastHeartbeatIntensity = 0
+      this.audioController.setHeartbeatIntensity(0)
     }
+
+    // Exit markers fade independently of play state
+    this.exitMarkerPool.update(this.matchTime, this.chartRenderer)
   }
 
   private startCharge(direction: Direction): void {
@@ -283,11 +375,10 @@ export class GameplayScreen implements IScreen {
       this.stateMachine.transition('PLAY_OPEN')
       this.activePlayHud.show(play)
       this.activePlayHud.updatePnL(0)
-      this.entryMarker.show(
-        this.chartRenderer.getCurrentX(),
-        this.chartRenderer.priceToScreenY(currentPrice),
-        currentPrice,
-      )
+      const buffer = this.chartGen.getBuffer()
+      const entryPointTime = buffer[buffer.length - 1]!.time
+      this.entryMarker.show(currentPrice, entryPointTime)
+      this.pnlFill.show(currentPrice, entryPointTime, this.chargeDirection)
       eventBus.emit('play:enter', play)
     }
   }
@@ -310,6 +401,10 @@ export class GameplayScreen implements IScreen {
       this.stateMachine.transition('IDLE')
       this.activePlayHud.hide()
       this.entryMarker.hide()
+      this.pnlFill.clear()
+      const buffer = this.chartGen.getBuffer()
+      const exitPointTime = buffer[buffer.length - 1]!.time
+      this.exitMarkerPool.addExit(exitPointTime, currentPrice, result.pnl, this.matchTime)
       eventBus.emit('play:close', result)
     }
   }
@@ -368,8 +463,13 @@ export class GameplayScreen implements IScreen {
       this.cancelCharge()
     }
 
+    // Safety: unconditionally clear visual overlays
+    this.entryMarker.hide()
+    this.pnlFill.clear()
+    this.exitMarkerPool.reset()
+
     // Disable touch zones to prevent post-match interactions
-    this.touchZones.updateState('PLAY_OPEN')
+    this.touchZones.disable()
 
     // Auto-close all bot plays
     for (const bot of this.bots) {
@@ -410,6 +510,14 @@ export class GameplayScreen implements IScreen {
       durationMs: this.matchTime,
     }
 
+    // Save match result to history
+    const rank2Bankroll = participants[1]?.bankroll ?? GAME_CONFIG.STARTING_BANKROLL
+    this.matchHistory.saveResult({
+      won: playerRank === 1,
+      marginPercent: ((this.playManager.getBankroll() - rank2Bankroll) / GAME_CONFIG.STARTING_BANKROLL) * 100,
+      timestamp: Date.now(),
+    })
+
     eventBus.emit('match:end', result)
 
     // Defer screen transition to avoid destroying mid-update
@@ -421,9 +529,7 @@ export class GameplayScreen implements IScreen {
 
   destroy(): void {
     // Clean up event listeners
-    eventBus.off('play:enter', this._onAudioEnter)
-    eventBus.off('play:close', this._onAudioClose)
-    eventBus.off('match:end', this._onAudioMatchEnd)
+    this.audioController.destroy()
     eventBus.off('play:close', this._onShakeClose)
     eventBus.off('play:close', this._onCoinBurst)
     soundManager.stop('chart_ambient')
@@ -433,6 +539,7 @@ export class GameplayScreen implements IScreen {
     this.touchZones.destroy()
     this.activePlayHud.destroy()
     this.coinBurst.destroy()
+    this.botDrama.destroy()
     this.view.destroy({ children: true })
   }
 }

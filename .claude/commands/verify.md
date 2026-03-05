@@ -4,7 +4,7 @@ description: Run full verification — typecheck + tests + review in one pass
 
 # Verify
 
-Run the full verification loop for Voltik.
+Run the full verification loop for Scalpr.
 
 ## Your Task
 

@@ -1,13 +1,13 @@
 ---
 name: refactor-cleaner
-description: Dead code cleanup and consolidation specialist for Voltik. Use when game codebase needs cleanup — removes unused exports, duplicate utilities, and orphaned modules.
+description: Dead code cleanup and consolidation specialist for Scalpr. Use when game codebase needs cleanup — removes unused exports, duplicate utilities, and orphaned modules.
 tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob"]
 model: sonnet
 ---
 
-# Refactor & Cleaner — Voltik
+# Refactor & Cleaner — Scalpr
 
-You clean up the Voltik game codebase. Remove dead code, consolidate duplicates, trim unused dependencies.
+You clean up the Scalpr game codebase. Remove dead code, consolidate duplicates, trim unused dependencies.
 
 ## Core Responsibilities
 
@@ -62,7 +62,7 @@ For each item:
 - Update all imports
 - Verify tests pass
 
-## Voltik-Specific Cautions
+## Scalpr-Specific Cautions
 
 - Don't remove PixiJS event handlers (they look unused but are registered at runtime)
 - Don't remove GSAP callbacks (same reason)
