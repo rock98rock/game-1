@@ -9,5 +9,11 @@ export default defineConfig({
   },
   server: {
     host: true,
+    proxy: {
+      '/ws': {
+        target: 'ws://localhost:5175',
+        ws: true,
+      },
+    },
   },
 })

@@ -21,15 +21,16 @@ tags: [project, gaming, prediction-gaming, mvp, scope, bankroll-battle, competit
 |----------|--------|
 | Engine | PixiJS v8 + GSAP + Howler.js (TypeScript, Vite, WebGL, tree-shakeable ~490KB) |
 | Timeline | 4 weeks |
-| Chart data | Simulated (continuous generation) |
-| Opponents | Bots first |
-| Player count | 1v1 |
+| Chart data | Simulated (GARCH + jump diffusion + S/R levels + market structure) |
+| Opponents | 3 named bots (Ace, Sage, Nova) with adaptive difficulty |
+| Player count | 1 player + 3 bots (4-player mode) |
 | Match format | 3 minutes, richest wins |
 | Chart style | Line chart (continuous, never stops) |
 | Interaction | Two-thumb zones — HOLD to charge play size, release to enter |
+| Play modes | ONE SHOT (single play) / TRADER (add-on + partial close) |
 | Play exit | Player-controlled — TAP TO CLOSE anytime |
-| Open plays | One at a time |
-| Opponent visibility | Actions + play size visible. Direction + bankroll + P&L HIDDEN until match end. |
+| Open plays | 1 (ONE SHOT) / multi-entry max 20 (TRADER) |
+| Opponent visibility | Live sorted bankroll leaderboard visible during match. Direction + P&L hidden until match end. |
 | Onboarding | 3-round guided tutorial (adapted for continuous) |
 | Progression | None in MVP (Player Style Badge on match result) |
 | Skin | Neutral (no cultural markers) |
@@ -53,8 +54,8 @@ Choosing *how much* and *when to enter/exit* is as important as choosing directi
 **2. Fast and Addictive**
 Continuous chart = always something to play on. No waiting. Session length is player-controlled.
 
-**3. Visible Opponents (Actions, Not Cards)**
-See opponent's actions (entered, play size, holding, closed) but NOT their direction or bankroll. Like poker — see the chips, not the cards.
+**3. Racing Tension (Live Leaderboard)**
+Bankrolls visible via live sorted leaderboard — see yourself rise and fall in real-time. Direction + P&L hidden until match end. Creates constant "am I winning?" pressure.
 
 **4. Anyone Can Play**
 Hold UP/DOWN to play. Line charts, not candlesticks. Learn in 3 rounds. "Pattern prediction game."
@@ -69,9 +70,9 @@ WATCH continuous chart →
         TAP TO CLOSE when ready (take profit or cut loss) →
           Coins settle → watch, wait, enter again
 
-Meanwhile: see opponent entering, holding, closing (but not their direction or P&L)
+Meanwhile: live leaderboard shows all bankrolls ranked. See opponents entering, holding, closing (but not their direction or P&L).
 
-3-minute match → bankrolls revealed → richest wins
+3-minute match → final bankrolls + directions revealed → richest wins
 ```
 
 ### Skill Dimensions

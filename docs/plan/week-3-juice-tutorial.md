@@ -412,7 +412,7 @@ Clean up ALL event listeners on `destroy()` (including skip path).
 3. **Screen shake targets `gameLayer`** — not `app.stage`, so tutorial overlay isn't affected
 4. **All GSAP tweens get explicit cleanup** — `destroy()` methods kill tweens to prevent dangling references
 5. **Particles are preallocated + toggled** — `visible = true/false`, never add/remove from container
-6. **Match duration stays at 60s** — spec adjusted to match current implementation
+6. **Match duration is 180s** — restored to original 3-minute matches
 
 ---
 

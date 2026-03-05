@@ -2,10 +2,10 @@
 
 > **Goal:** Make every match feel competitive. Bot adapts to player skill, chart has rhythm and recognizable patterns, comebacks are always possible. No player should get crushed 3 times in a row. No player should coast to easy wins.
 >
-> **Scope:** All 4 subsystems (A: DDA, B: Chart Pacer, C: Rubber Band, D: Realistic Patterns) + match duration change (120s) + home screen stats
+> **Scope:** All 4 subsystems (A: DDA, B: Chart Pacer, C: Rubber Band, D: Realistic Patterns) + match duration (180s) + home screen stats
 >
 > **Design decisions:**
-> - Match duration: 120s (up from 60s)
+> - Match duration: 180s
 > - Chart pacer: separate layer from burst system (pacer adjusts momentum/noise, bursts fire independently)
 > - Home screen: display real win/loss stats from match history
 > - RubberBand is external to ChartGenerator (GameplayScreen passes multiplier via `tick()`)
@@ -202,15 +202,15 @@ class ChartPacer {
 
 Uses seedable PRNG (from `seed`) for phase boundary jitter randomization.
 
-**Pacing phases for 120s match:**
+**Pacing phases for 180s match:**
 
 ```
-0:00 - 0:20   WARMUP        signal: 0.6   Low vol, mild trends, player orients
-0:20 - 0:45   OPPORTUNITY   signal: 0.8   Clear trend, readable
-0:45 - 1:05   CHAOS         signal: 0.3   Choppy, hard to read
-1:05 - 1:25   OPPORTUNITY   signal: 0.8   Second chance, different direction
-1:25 - 1:45   VOLATILITY    signal: 0.4   Burst events + noise
-1:45 - 2:00   CLIMAX        signal: 0.5→0.7  Final chances, urgency
+0:00 - 0:30   WARMUP        signal: 0.6   Low vol, mild trends, player orients
+0:30 - 1:08   OPPORTUNITY   signal: 0.8   Clear trend, readable
+1:08 - 1:38   CHAOS         signal: 0.3   Choppy, hard to read
+1:38 - 2:08   OPPORTUNITY   signal: 0.8   Second chance, different direction
+2:08 - 2:38   VOLATILITY    signal: 0.4   Burst events + noise
+2:38 - 3:00   CLIMAX        signal: 0.5→0.7  Final chances, urgency
 ```
 
 Phase boundaries have ±3s jitter (randomized at construction).
@@ -394,12 +394,12 @@ export const DIFFICULTY_CONFIG = {
 export const CHART_PACING = {
   PHASE_JITTER_MS: 3000,     // ±3s on phase boundaries
   // Phase durations for 120s match (in ms):
-  WARMUP_END: 20_000,
-  OPPORTUNITY_1_END: 45_000,
-  CHAOS_END: 65_000,
-  OPPORTUNITY_2_END: 85_000,
-  VOLATILITY_END: 105_000,
-  // Remaining → CLIMAX until 120s
+  WARMUP_END: 30_000,
+  OPPORTUNITY_1_END: 68_000,
+  CHAOS_END: 98_000,
+  OPPORTUNITY_2_END: 128_000,
+  VOLATILITY_END: 158_000,
+  // Remaining → CLIMAX until 180s
 } as const
 
 export const MARKET_STRUCTURE_CONFIG = {
@@ -579,18 +579,18 @@ constructor() {
 
 ```typescript
 // config.ts
-MATCH_DURATION_S: 120       // was 60
-CHART_MAX_POINTS: 300       // was 200 (120s match = 240 points, need headroom)
+MATCH_DURATION_S: 180
+CHART_MAX_POINTS: 450       // 180s match = 360 points, need headroom
 
-// Bot play counts scaled for 120s (2x of 60s values):
-ace:  { minPlays: 16, maxPlays: 24 }   // was 8-12
-sage: { minPlays: 8,  maxPlays: 14 }   // was 4-7
-nova: { minPlays: 10, maxPlays: 20 }   // was 5-10
+// Bot play counts scaled for 180s:
+ace:  { minPlays: 30, maxPlays: 45 }
+sage: { minPlays: 18, maxPlays: 27 }
+nova: { minPlays: 24, maxPlays: 39 }
 ```
 
 **Ripple effects checked:**
-- `CHART_MAX_POINTS` increase: only affects preallocated buffer size (+100 `MutablePricePoint` slots, trivial memory)
-- Timer urgency (final 30s): stays at `remainingSeconds < 30` — 25% of 120s match, appropriate
+- `CHART_MAX_POINTS` increase: only affects preallocated buffer size (450 `MutablePricePoint` slots, trivial memory)
+- Timer urgency (final 30s): stays at `remainingSeconds < 30` — ~17% of 180s match, appropriate
 - Circular buffer wraparound: works the same at 300
 - Tutorial: unaffected (tutorial has its own pacing)
 

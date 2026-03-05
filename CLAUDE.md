@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-SCALPR is a competitive 1v1 prediction game where players read a continuous line chart and make directional plays (UP/DOWN) against a bot opponent. Built as a mobile-first web game targeting 60fps.
+SCALPR is a competitive prediction game where a player reads a continuous line chart and makes directional plays (UP/DOWN) against 3 named bot opponents (Ace, Sage, Nova). Built as a mobile-first web game targeting 60fps.
 
-**Core Mechanic:** Hold UP/DOWN to charge play size → release to enter → watch P&L tick live → tap to close. 3-minute matches, richest bankroll wins.
+**Core Mechanic:** Hold UP/DOWN to charge play size → release to enter → watch P&L tick live → tap to close. 3-minute matches, richest bankroll wins. Two play modes: ONE SHOT (single play) and TRADER (add-on + partial close).
 
 ## Tech Stack
 
@@ -42,28 +42,32 @@ assets/
 - Rendering is automatic via PixiJS display list
 
 ### State Machine
-- Game states: `IDLE` → `CHARGING` → `PLAY_OPEN` → `IDLE`
+- Play states: `IDLE` → `CHARGING` → `PLAY_OPEN` → `IDLE`
+- TRADER mode adds: `CHARGING_ADDON`, `CHARGING_CLOSE` (from `PLAY_OPEN`)
 - Match states: `PRE_MATCH` → `PLAYING` → `MATCH_END` → `RESULT`
 - Use a simple finite state machine — no library needed for MVP
 
 ### Chart Engine
-- Generates new price points every ~500ms
-- Smooth interpolation between points using GSAP or manual lerp
-- Line rendered via `PIXI.Graphics` — redraw path each frame
-- Keep a rolling window of ~200 data points max
+- Generates new price points every ~500ms using GARCH(1,1) + jump diffusion
+- PIXI.Graphics line with bezier smoothing, redrawn each frame
+- Rolling circular buffer of ~450 data points max
+- Layered systems: PriceLevels (S/R), MarketStructure (trends), ChartPacer (rhythm), RubberBand (comeback volatility)
+- Adaptive difficulty via DifficultyManager adjusts bot behavior based on match history
 
 ### Touch Input
 - Bottom half split into two zones: LEFT = DOWN, RIGHT = UP
 - Touch start → begin charging (state → CHARGING)
 - Touch hold → charge bar fills (10% → 25% → 50% → ALL IN over ~2s)
 - Touch end → enter play at current charge level (state → PLAY_OPEN)
-- While PLAY_OPEN: tap anywhere → close play (state → IDLE)
+- ONE SHOT: tap anywhere → close play (state → IDLE)
+- TRADER: left zone = close (tap=all, hold=partial), right zone = add-on (hold to charge)
 
 ### Bot AI
-- Runs on same ticker, makes decisions with 1-3s delay
-- ~55-60% accuracy, 5-10 plays per match
-- Variable sizing (mostly 10-30%, occasional 50%+)
-- Variable hold duration (5-30s)
+- 3 named bots with distinct personalities: Ace (aggressive), Sage (conservative), Nova (balanced)
+- Runs on same ticker, makes decisions with personality-driven delays
+- Difficulty adjusted per match via DifficultyManager (win/loss streak tracking)
+- TRADER mode: bots add-on and partial close based on personality config
+- Live sorted bankroll leaderboard visible during match
 
 ## Development Workflow
 
@@ -138,10 +142,15 @@ npm run test:watch   # Watch mode
 |-------|-------|
 | Starting bankroll | 10,000 coins |
 | Match duration | 180 seconds |
+| Players | 1 human + 3 bots (Ace, Sage, Nova) |
+| Play modes | ONE SHOT (single play) / TRADER (add-on + partial close) |
 | Charge time to ALL IN | ~2 seconds |
 | Charge thresholds | 10% → 25% → 50% → 100% |
-| Max open plays | 1 |
+| Max open plays | 1 (ONE SHOT) / multi-entry (TRADER, max 20) |
 | Chart tick interval | ~500ms |
+| Chart buffer | 450 points (circular) |
+| P&L leverage | 3x |
+| Leaderboard | Live sorted, visible during match |
 
 ## Testing Strategy
 
@@ -170,8 +179,7 @@ Key rules:
 7. **Sounds are optional** — Game must work silently. Audio is enhancement, not dependency.
 
 ## What Claude Should Do
-- Follow the MVP scope (`./MVP-Scope.md` in project root, or vault at `04-Projects/Scalpr/MVP-Scope.md`)
-- Prioritize Week 1 deliverables first (chart engine + two-thumb core)
+- Follow the MVP scope (`docs/plan/MVP-Scope.md`)
 - Keep bundle size small — tree-shake PixiJS imports
 - Use `import { Sprite } from 'pixi.js'` not `import * as PIXI from 'pixi.js'`
 - Profile performance after adding any animation or particle effect

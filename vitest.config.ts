@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    include: ['src/**/__tests__/**/*.test.ts'],
+    include: ['src/**/__tests__/**/*.test.ts', 'server/__tests__/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/game/**', 'src/core/**', 'src/bot/**', 'src/utils/**'],

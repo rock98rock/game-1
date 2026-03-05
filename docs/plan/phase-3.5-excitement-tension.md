@@ -7,7 +7,7 @@
 > **Design changes:**
 > - 4-player mode (1 player + 3 named bots with different personalities)
 > - Live sorted bankroll leaderboard instead of hidden-until-reveal
-> **Match duration:** Stays at 60s
+> **Match duration:** 180s
 
 ---
 
