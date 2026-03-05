@@ -104,12 +104,6 @@ export class BotAI {
   }
 
   private evaluateOpenPlay(priceBuffer: number[]): BotAIAction | null {
-    if (this.holdTimeMs >= this.maxHoldMs) {
-      this.state = 'IDLE'
-      this.cooldownRemaining = this.pickCooldown()
-      return { type: 'close' }
-    }
-
     if (priceBuffer.length === 0) {
       return null
     }
@@ -117,6 +111,15 @@ export class BotAI {
     const currentPrice = priceBuffer[priceBuffer.length - 1]!
     const priceDelta = (currentPrice - this.entryPrice) / this.entryPrice
     const directedChange = this.entryDirection * priceDelta
+
+    // Max hold reached — close, but if profitable let it ride a bit longer
+    if (this.holdTimeMs >= this.maxHoldMs) {
+      if (directedChange <= 0 || this.holdTimeMs >= this.maxHoldMs * 1.5) {
+        this.state = 'IDLE'
+        this.cooldownRemaining = this.pickCooldown()
+        return { type: 'close' }
+      }
+    }
 
     if (directedChange >= this.takeProfitThreshold) {
       // In TRADER mode, consider partial close instead of full close

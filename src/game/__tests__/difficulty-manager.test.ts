@@ -12,9 +12,9 @@ describe('calculateDifficulty', () => {
     expect(calculateDifficulty([])).toBe(DIFFICULTY_CONFIG.FIRST_MATCH_MODIFIER)
   })
 
-  it('returns 0.35 for 3+ loss streak', () => {
+  it('returns MIN_MODIFIER for 3+ loss streak', () => {
     const history = [makeEntry(false), makeEntry(false), makeEntry(false)]
-    expect(calculateDifficulty(history)).toBe(0.35)
+    expect(calculateDifficulty(history)).toBe(DIFFICULTY_CONFIG.MIN_MODIFIER)
   })
 
   it('returns 0.45 for 2 loss streak', () => {

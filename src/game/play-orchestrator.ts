@@ -290,6 +290,32 @@ export class PlayOrchestrator {
     return null
   }
 
+  /** Check if floating loss exceeds bankroll — auto-liquidate if so */
+  checkLiquidation(currentPrice: number, matchTime: number): PlayResult | null {
+    if (!this.hasOpenPlay()) return null
+
+    const livePnL = this.getLivePnL(currentPrice)
+    const bankroll = this.getBankroll()
+
+    if (bankroll + livePnL > 0) return null
+
+    // Liquidated — force close at current price, bankroll goes to 0
+    this.isCharging = false
+    let result: PlayResult | null
+
+    if (this.mode === 'TRADER') {
+      result = this.positionManager.closeAll(currentPrice, matchTime)
+    } else {
+      result = this.playManager.closePlay(currentPrice, matchTime)
+    }
+
+    if (result) {
+      this.stateMachine.transition('IDLE')
+    }
+
+    return result
+  }
+
   /** Force close for match end — bypasses state machine */
   forceClose(currentPrice: number, matchTime: number): PlayResult | null {
     this.isCharging = false

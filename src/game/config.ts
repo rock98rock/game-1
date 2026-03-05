@@ -1,11 +1,11 @@
 export const GAME_CONFIG = {
   STARTING_BANKROLL: 10_000,
-  MATCH_DURATION_S: 120,
+  MATCH_DURATION_S: 180,
   CHARGE_DURATION_MS: 2000,
   CHARGE_THRESHOLDS: [0.10, 0.25, 0.50, 1.00] as const,
   MAX_OPEN_PLAYS: 1,
   CHART_TICK_MS: 500,
-  CHART_MAX_POINTS: 300,
+  CHART_MAX_POINTS: 450,
   CHART_PRICE_START: 100,
   SHAKE_THRESHOLD_PERCENT: 0.15,
   PNL_LEVERAGE: 3,
@@ -25,8 +25,8 @@ export const BOT_CONFIG = {
   CUT_LOSS_MAX: 0.20,
   HOLD_MIN_MS: 5000,
   HOLD_MAX_MS: 30000,
-  TREND_LOOKBACK: 5,
-  TREND_THRESHOLD: 0.02,
+  TREND_LOOKBACK: 12,
+  TREND_THRESHOLD: 0.008,
 } as const
 
 export const VOLATILITY = {
@@ -73,63 +73,63 @@ export const BOT_PERSONALITIES: readonly BotPersonality[] = [
   {
     name: 'Ace',
     color: 0xff4466,
-    sizingWeights: [0.25, 0.30, 0.35, 0.50, 1.00],
-    takeProfitMin: 0.08, takeProfitMax: 0.20,
-    cutLossMin: 0.10, cutLossMax: 0.18,
-    holdMinMs: 3000, holdMaxMs: 12000,
-    cooldownMinMs: 500, cooldownMaxMs: 2000,
-    minPlays: 16, maxPlays: 24,
-    trendFollowRate: 0.70,
+    sizingWeights: [0.40, 0.50, 0.60, 0.80, 1.00],
+    takeProfitMin: 0.03, takeProfitMax: 0.08,
+    cutLossMin: 0.02, cutLossMax: 0.04,
+    holdMinMs: 2000, holdMaxMs: 8000,
+    cooldownMinMs: 400, cooldownMaxMs: 1200,
+    minPlays: 30, maxPlays: 45,
+    trendFollowRate: 0.80,
     addonRate: 0.35,
     partialCloseRate: 0.15,
-    addonSizingWeights: [0.15, 0.20, 0.25, 0.30],
+    addonSizingWeights: [0.20, 0.30, 0.40, 0.50],
   },
   {
     name: 'Sage',
     color: 0x4488ff,
-    sizingWeights: [0.10, 0.15, 0.20, 0.20, 0.25],
-    takeProfitMin: 0.06, takeProfitMax: 0.12,
-    cutLossMin: 0.06, cutLossMax: 0.10,
-    holdMinMs: 8000, holdMaxMs: 25000,
-    cooldownMinMs: 1500, cooldownMaxMs: 4000,
-    minPlays: 10, maxPlays: 16,
-    trendFollowRate: 0.88,
+    sizingWeights: [0.20, 0.25, 0.30, 0.40, 0.50],
+    takeProfitMin: 0.04, takeProfitMax: 0.10,
+    cutLossMin: 0.02, cutLossMax: 0.05,
+    holdMinMs: 5000, holdMaxMs: 15000,
+    cooldownMinMs: 1000, cooldownMaxMs: 2500,
+    minPlays: 18, maxPlays: 27,
+    trendFollowRate: 0.92,
     addonRate: 0.20,
     partialCloseRate: 0.30,
-    addonSizingWeights: [0.05, 0.10, 0.15],
+    addonSizingWeights: [0.10, 0.15, 0.20],
   },
   {
     name: 'Nova',
     color: 0xaa44ff,
-    sizingWeights: [0.15, 0.20, 0.25, 0.30, 0.40],
-    takeProfitMin: 0.08, takeProfitMax: 0.18,
-    cutLossMin: 0.08, cutLossMax: 0.14,
-    holdMinMs: 5000, holdMaxMs: 18000,
-    cooldownMinMs: 1000, cooldownMaxMs: 2500,
-    minPlays: 12, maxPlays: 22,
-    trendFollowRate: 0.75,
+    sizingWeights: [0.30, 0.35, 0.40, 0.50, 0.70],
+    takeProfitMin: 0.03, takeProfitMax: 0.08,
+    cutLossMin: 0.02, cutLossMax: 0.04,
+    holdMinMs: 3000, holdMaxMs: 10000,
+    cooldownMinMs: 600, cooldownMaxMs: 1500,
+    minPlays: 24, maxPlays: 39,
+    trendFollowRate: 0.82,
     addonRate: 0.25,
     partialCloseRate: 0.20,
-    addonSizingWeights: [0.10, 0.15, 0.20],
+    addonSizingWeights: [0.15, 0.20, 0.30],
   },
 ]
 
 export const DIFFICULTY_CONFIG = {
-  FIRST_MATCH_MODIFIER: 0.55,
-  DEFAULT_MODIFIER: 0.70,
-  MIN_MODIFIER: 0.30,
-  MAX_MODIFIER: 0.80,
+  FIRST_MATCH_MODIFIER: 0.65,
+  DEFAULT_MODIFIER: 0.80,
+  MIN_MODIFIER: 0.40,
+  MAX_MODIFIER: 1.00,
   HISTORY_SIZE: 5,
   MAX_STORED: 20,
 } as const
 
 export const CHART_PACING = {
   PHASE_JITTER_MS: 3000,
-  WARMUP_END: 20_000,
-  OPPORTUNITY_1_END: 45_000,
-  CHAOS_END: 65_000,
-  OPPORTUNITY_2_END: 85_000,
-  VOLATILITY_END: 105_000,
+  WARMUP_END: 30_000,
+  OPPORTUNITY_1_END: 68_000,
+  CHAOS_END: 98_000,
+  OPPORTUNITY_2_END: 128_000,
+  VOLATILITY_END: 158_000,
 } as const
 
 export const RUBBER_BAND_CONFIG = {
@@ -157,8 +157,8 @@ export const GARCH_CONFIG = {
   MEAN_REV_SPEED: 0.0008,    // OU pull speed in log space
 } as const
 
-export const ZOOM_LEVELS = [40, 70, 140] as const
-export const DEFAULT_ZOOM_INDEX = 1
+export const ZOOM_LEVELS = [15, 25, 40, 70, 100, 140, 200, 250] as const
+export const DEFAULT_ZOOM_INDEX = 3
 
 export const MARKET_STRUCTURE_CONFIG = {
   SWING_THRESHOLD: 0.005,

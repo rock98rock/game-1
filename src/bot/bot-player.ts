@@ -123,6 +123,23 @@ export class BotPlayer {
     return this.mode === 'TRADER' ? this.positionMgr.getLivePnL(currentPrice) : this.pm.getLivePnL(currentPrice)
   }
 
+  /** Check if floating loss exceeds bankroll — auto-liquidate if so */
+  checkLiquidation(currentPrice: number, matchTimeMs: number): PlayResult | null {
+    if (!this.hasOpenPlay()) return null
+
+    const livePnL = this.getLivePnL(currentPrice)
+    const bankroll = this.getBankroll()
+
+    if (bankroll + livePnL > 0) return null
+
+    // Liquidated — force close, bankroll goes to 0
+    const result = this.forceClose(currentPrice, matchTimeMs)
+    if (result) {
+      this.ai.rejectEnter() // reset AI state so it doesn't try to trade with 0 bankroll
+    }
+    return result
+  }
+
   forceClose(price: number, time: number): PlayResult | null {
     return this.mode === 'TRADER' ? this.positionMgr.closeAll(price, time) : this.pm.closePlay(price, time)
   }

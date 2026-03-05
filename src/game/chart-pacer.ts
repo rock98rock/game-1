@@ -1,4 +1,4 @@
-import { CHART_PACING, DIFFICULTY_CONFIG, GAME_CONFIG } from './config'
+import { CHART_PACING, GAME_CONFIG } from './config'
 import { createRNG } from '@/utils/rng'
 
 export type PacingPhase = 'WARMUP' | 'OPPORTUNITY' | 'CHAOS' | 'VOLATILITY' | 'CLIMAX'
@@ -19,11 +19,9 @@ const BASE_SIGNALS: Record<PacingPhase, number> = {
 
 export class ChartPacer {
   private readonly phases: PhaseDefinition[]
-  private readonly difficultyModifier: number
   private readonly matchEndMs: number
 
-  constructor(seed: number, difficultyModifier: number) {
-    this.difficultyModifier = difficultyModifier
+  constructor(seed: number) {
     this.matchEndMs = GAME_CONFIG.MATCH_DURATION_S * 1000
 
     const rng = createRNG(seed)
@@ -72,11 +70,9 @@ export class ChartPacer {
       signal = BASE_SIGNALS[phase]
     }
 
-    // DDA adjustment: shift signal based on difficulty modifier
-    // Low modifier (loss streak, 0.35) → bias signal UP (more readable)
-    // High modifier (win streak, 0.75) → bias signal DOWN (harder to read)
-    const ddaBias = (DIFFICULTY_CONFIG.DEFAULT_MODIFIER - this.difficultyModifier) * 0.4
-    signal = Math.max(0, Math.min(1, signal + ddaBias))
+    // DDA chart bias disabled — chart behaves like a real market
+    // Difficulty only affects bot behavior, not chart readability
+    signal = Math.max(0, Math.min(1, signal))
 
     return signal
   }

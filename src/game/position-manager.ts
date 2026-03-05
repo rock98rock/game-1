@@ -166,9 +166,12 @@ export class PositionManager {
   getLivePnL(currentPrice: number): number {
     if (this.entries.length === 0) return 0
 
-    return this.entries.reduce((total, entry) => {
-      return total + calculatePnL(entry.direction, entry.sizeCoins, entry.entryPrice, currentPrice)
-    }, 0)
+    let total = 0
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i]!
+      total += calculatePnL(e.direction, e.sizeCoins, e.entryPrice, currentPrice)
+    }
+    return total
   }
 
   getHistory(): readonly PlayResult[] {

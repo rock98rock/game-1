@@ -161,7 +161,7 @@ describe('BotAI', () => {
 
     const avgPlays = totalPlays / seeds
     expect(avgPlays).toBeGreaterThanOrEqual(3) // allow variance
-    expect(avgPlays).toBeLessThanOrEqual(15)
+    expect(avgPlays).toBeLessThanOrEqual(30)
   })
 
   it('follows trend signal (UP entries > 55% with clear uptrend)', () => {

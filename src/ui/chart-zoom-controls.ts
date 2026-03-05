@@ -2,11 +2,19 @@ import { Container, Graphics, Text } from 'pixi.js'
 import { COLORS } from './styles/colors'
 import { ZOOM_LEVELS, DEFAULT_ZOOM_INDEX } from '../game/config'
 
+
 const BUTTON_SIZE = 32
 const BUTTON_GAP = 4
 const BUTTON_RADIUS = 6
 
-const ZOOM_LABELS = ['S', 'M', 'L'] as const
+// Label shows zoom multiplier relative to default
+function zoomLabel(index: number): string {
+  const ratio = ZOOM_LEVELS[DEFAULT_ZOOM_INDEX]! / ZOOM_LEVELS[index]!
+  if (ratio >= 2) return `${Math.round(ratio)}x`
+  if (ratio > 1.1) return `${ratio.toFixed(1)}x`
+  if (ratio < 0.5) return `${(1 / ratio).toFixed(0)}:1`
+  return '1x'
+}
 
 export class ChartZoomControls extends Container {
   private zoomIndex = DEFAULT_ZOOM_INDEX
@@ -36,7 +44,7 @@ export class ChartZoomControls extends Container {
 
     // Label (middle)
     this.zoomLabel = new Text({
-      text: ZOOM_LABELS[this.zoomIndex]!,
+      text: zoomLabel(this.zoomIndex),
       style: { fontSize: 11, fontWeight: '600', fill: COLORS.MUTED_GRAY, fontFamily: 'monospace' },
     })
     this.zoomLabel.anchor.set(0.5)
@@ -75,7 +83,7 @@ export class ChartZoomControls extends Container {
     if (next < 0 || next >= ZOOM_LEVELS.length) return
 
     this.zoomIndex = next
-    this.zoomLabel.text = ZOOM_LABELS[this.zoomIndex]!
+    this.zoomLabel.text = zoomLabel(this.zoomIndex)
     this.onZoomChange(this.zoomIndex)
     this.updateButtonStates()
   }

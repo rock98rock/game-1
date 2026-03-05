@@ -126,7 +126,7 @@ export class GameplayScreen implements IScreen {
     })
 
     // Chart pacer (separate from burst system)
-    this.chartPacer = new ChartPacer(s + 100, difficultyModifier)
+    this.chartPacer = new ChartPacer(s + 100)
 
     // Rubber band (external to chart generator)
     this.rubberBand = new RubberBand()
@@ -317,9 +317,29 @@ export class GameplayScreen implements IScreen {
     // Bot updates — build price buffer once, loop all bots
     this.buildBotPriceBuffer()
     for (const bot of this.bots) {
+      // Liquidation check — auto-close if floating loss exceeds bankroll
+      const liqResult = bot.checkLiquidation(currentPrice, this.matchTime)
+      if (liqResult) {
+        this.applyBotAction(bot, { type: 'close', result: liqResult })
+        continue // skip normal AI decision this tick
+      }
       const botAction = bot.update(dtMs, this._botPriceBuffer, this.matchTime)
       if (botAction) {
         this.applyBotAction(bot, botAction)
+      }
+    }
+
+    // Player liquidation check — auto-close if floating loss exceeds bankroll
+    if (this.orchestrator.hasOpenPlay()) {
+      const liqResult = this.orchestrator.checkLiquidation(currentPrice, this.matchTime)
+      if (liqResult) {
+        this.activePlayHud.hide()
+        this.entryMarker.hide()
+        this.pnlFill.clear()
+        const buffer = this.chartGen.getBuffer()
+        const exitPointTime = buffer[buffer.length - 1]!.time
+        this.exitMarkerPool.addExit(exitPointTime, currentPrice, liqResult.pnl, this.matchTime)
+        eventBus.emit('play:close', liqResult)
       }
     }
 
